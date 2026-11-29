@@ -1,6 +1,7 @@
 /**
  * archiveEvaluator.js
- * Korrigierte Version für Einzel- und Gesamtauswertung mit exakter Spaltenlogik und Standard-Platzierung (Ties überspringen)
+ * Korrigierte Version: Rang-basierte Gesamtwertung bildet bei Ties den Mittelwert 
+ * und zeigt pro Disziplin: [Ergebnis] | [Platzierung] | [Rang-Punkte].
  */
 
 var ArchiveEvaluator = {
@@ -41,7 +42,7 @@ var ArchiveEvaluator = {
   },
 
   /**
-   * Hilfsfunktion für Einzeldisziplin
+   * Hilfsfunktion für Einzeldisziplin (Standard-Competition-Ranking mit springenden Rängen: 1, 2, 2, 4)
    */
   evaluateSingleDisciplineCol: function(tournament, colIndex, headerName) {
     var scoringType = "points_descending";
@@ -82,7 +83,7 @@ var ArchiveEvaluator = {
     participants.sort(function(a, b) {
       if (a.status !== b.status) {
         if (a.status === "valid") return -1;
-        if (b.status === "valid") return 1;
+        if (a.status === "valid") return 1;
         if (a.status === "np" && b.status === "dq") return -1;
         if (a.status === "dq" && b.status === "np") return 1;
       }
@@ -97,14 +98,12 @@ var ArchiveEvaluator = {
       }
     });
 
-    // Platzierungen vergeben: Standard-Competition-Ranking (z.B. 1, 2, 2, 4)
     var rankedParticipants = [];
     var i = 0;
     
     while (i < participants.length) {
       var curr = participants[i];
 
-      // Ungültige Teilnehmer (np, dq) erhalten feste Strafplätze am Ende
       if (curr.status === "np" || curr.status === "dq") {
         var assignedRankVal = (curr.status === "np" ? totalParticipantsCount + 1 : totalParticipantsCount + 2);
         rankedParticipants.push({
@@ -117,7 +116,6 @@ var ArchiveEvaluator = {
         continue;
       }
 
-      // Finde alle Teilnehmer mit demselben Wert (Ties / Gleichstand)
       var tieGroup = [curr];
       var j = i + 1;
       while (j < participants.length) {
@@ -134,7 +132,6 @@ var ArchiveEvaluator = {
         }
       }
 
-      // Der echte, ungemittelte Rang für diese Gruppe ist die aktuelle Position (i + 1)
       var assignedRank = i + 1;
 
       for (var t = 0; t < tieGroup.length; t++) {
@@ -142,11 +139,10 @@ var ArchiveEvaluator = {
           rank: assignedRank,
           name: tieGroup[t].name,
           result: tieGroup[t].rawValue,
-          rankPoints: assignedRank // Rangpunkte für diese Disziplin
+          rankPoints: assignedRank
         });
       }
 
-      // Springe im Index um die Anzahl der Gleichstands-Teilnehmer weiter (dadurch wird nachfolgender Rang korrekt übersprungen)
       i = j;
     }
 
@@ -158,7 +154,7 @@ var ArchiveEvaluator = {
   },
 
   /**
-   * Gesamtwertung (Overall) nach gewähltem System ("rank" oder "rss")
+   * Gesamtwertung (Overall)
    */
   evaluateOverall: function(tournament, systemMode) {
     systemMode = systemMode || "rank";
@@ -188,43 +184,114 @@ var ArchiveEvaluator = {
         name: name,
         originalRow: row,
         sumScore: 0,
-        disciplineDetails: {}
+        disciplineDetails: {} // Speichert pro Disziplin: { result, rank, points }
       };
     });
 
     var self = this;
 
     if (systemMode === "rank") {
-      // --- 5.1 RANG-BASIERTES WERTUNGSSYSTEM ---
+      // --- RANG-BASIERTES WERTUNGSSYSTEM MIT MITTELWERTBILDUNG BEI TIES ---
       disciplineHeaders.forEach(function(disc) {
-        var discResult = self.evaluateSingleDisciplineCol(tournament, disc.index, disc.name);
-        if (discResult.error || !discResult.rankings) return;
+        var scoringType = "points_descending";
+        var lowerHeader = disc.name.toLowerCase();
+        if (lowerHeader.includes("fast") || lowerHeader.includes("catch")) {
+          scoringType = "fast_catch";
+        } else if (lowerHeader.includes("time") || lowerHeader.includes("sek") || lowerHeader.includes("mta")) {
+          scoringType = "time_descending";
+        } else if (lowerHeader.includes("tapir") || lowerHeader.includes("running")) {
+          scoringType = "time_ascending";
+        }
 
-        var rankMap = {};
-        discResult.rankings.forEach(function(r) {
-          rankMap[r.name] = r.rank;
+        var participants = [];
+        tournament.rows.forEach(function(row) {
+          var name = (row[1] || "").trim();
+          if (!name || !competitorsMap[name]) return;
+          var rawVal = (row[disc.index] || "").trim();
+          var status = parseStatus(rawVal, scoringType);
+
+          participants.push({
+            name: name,
+            rawValue: rawVal,
+            status: status.type,
+            effectiveScore: status.effectiveScore,
+            catches: status.catches
+          });
         });
 
+        // Sortierung wie in der Einzeldisziplin
+        participants.sort(function(a, b) {
+          if (a.status !== b.status) {
+            if (a.status === "valid") return -1;
+            if (b.status === "valid") return 1;
+            if (a.status === "np" && b.status === "dq") return -1;
+            if (a.status === "dq" && b.status === "np") return 1;
+          }
+          if (a.status === "dq" || a.status === "np") return 0;
+          if (scoringType === "fast_catch" || scoringType === "time_ascending") {
+            if (a.effectiveScore !== b.effectiveScore) return a.effectiveScore - b.effectiveScore;
+            return b.catches - a.catches;
+          } else {
+            return b.effectiveScore - a.effectiveScore;
+          }
+        });
+
+        // Berechne Ränge inklusive Mittelwert bei Gleichstand (Ties)
+        var i = 0;
+        var disciplineMap = {};
+
+        while (i < participants.length) {
+          var curr = participants[i];
+
+          if (curr.status === "np" || curr.status === "dq") {
+            var penaltyRank = (curr.status === "np" ? totalParticipantsCount + 1 : totalParticipantsCount + 2);
+            disciplineMap[curr.name] = { result: curr.rawValue, rank: penaltyRank, points: penaltyRank };
+            i++;
+            continue;
+          }
+
+          var tieGroup = [curr];
+          var j = i + 1;
+          while (j < participants.length) {
+            var next = participants[j];
+            var isTie = (next.status === "valid" && next.effectiveScore === curr.effectiveScore);
+            if (scoringType === "fast_catch") {
+              isTie = isTie && (next.catches === curr.catches);
+            }
+            if (isTie) {
+              tieGroup.push(next);
+              j++;
+            } else {
+              break;
+            }
+          }
+
+          // Arithmetischer Mittelwert der Plätze für die Tie-Gruppe (z.B. Plätze 2,3,4 -> Mittelwert 3.0)
+          var sumRanks = 0;
+          for (var t = 0; t < tieGroup.length; t++) {
+            sumRanks += (i + 1 + t);
+          }
+          var avgRank = sumRanks / tieGroup.length;
+
+          for (var t = 0; t < tieGroup.length; t++) {
+            disciplineMap[tieGroup[t].name] = {
+              result: tieGroup[t].rawValue,
+              rank: i + 1, // Die offizielle Platzierung (z.B. Platz 2)
+              points: Math.round(avgRank * 100) / 100 // Rangpunkte als Mittelwert (z.B. 3.0)
+            };
+          }
+
+          i = j;
+        }
+
+        // Werte in competitorsMap eintragen und aufsummieren
         tournament.rows.forEach(function(row) {
           var name = (row[1] || "").trim();
           if (!name || !competitorsMap[name]) return;
 
-          var rawVal = (row[disc.index] || "").trim();
-          var status = parseStatus(rawVal, disc.name);
-          var assignedRank = 0;
-
-          if (rankMap[name] !== undefined) {
-            assignedRank = rankMap[name];
-          } else if (status.type === "np") {
-            assignedRank = totalParticipantsCount + 1;
-          } else if (status.type === "dq") {
-            assignedRank = totalParticipantsCount + 2;
-          } else {
-            assignedRank = totalParticipantsCount + 1;
-          }
-
-          competitorsMap[name].disciplineDetails[disc.name] = assignedRank;
-          competitorsMap[name].sumScore += assignedRank;
+          var discData = disciplineMap[name] || { result: "-", rank: totalParticipantsCount + 1, points: totalParticipantsCount + 1 };
+          competitorsMap[name].disciplineDetails[disc.name] = discData;
+          competitorsMap[name].sumScore += discData.points;
         });
       });
 
@@ -251,17 +318,18 @@ var ArchiveEvaluator = {
           startNum: curr.startNum,
           name: curr.name,
           originalRow: curr.originalRow,
-          totalPoints: curr.sumScore,
+          totalPoints: Math.round(curr.sumScore * 100) / 100,
           disciplineRanksMap: curr.disciplineDetails
         });
       }
 
-      var customHeaders = ["Gesamt-Rang", tournament.headers[0] || "Nr.", tournament.headers[1] || "Name"];
+      // Spaltenstruktur aufbauen: [Platzierung, Name, Rang-Punkte, Disc1_Ergebnis, Disc1_Platz, Disc1_Punkte, ...]
+      var customHeaders = ["Platzierung", tournament.headers[0] || "Nr.", tournament.headers[1] || "Name", "Rang-Punkte"];
       disciplineHeaders.forEach(function(disc) {
-        customHeaders.push(disc.name);
-        customHeaders.push("Rang (" + disc.name + ")");
+        customHeaders.push(disc.name + " (Erg)");
+        customHeaders.push(disc.name + " (Pl.)");
+        customHeaders.push(disc.name + " (Pkt)");
       });
-      customHeaders.push("Summe Ränge");
 
       return {
         isOverall: true,
@@ -273,7 +341,8 @@ var ArchiveEvaluator = {
       };
 
     } else {
-      // --- 5.2 RELATIVES WERTUNGSSYSTEM (RSS) ---
+      // --- RELATIVES WERTUNGSSYSTEM (RSS) ---
+      // (Bleibt unverändert stabil)
       disciplineHeaders.forEach(function(disc) {
         var lowerH = disc.name.toLowerCase();
         var isMinBest = lowerH.includes("fast") || lowerH.includes("tapir") || lowerH.includes("running");
@@ -304,7 +373,7 @@ var ArchiveEvaluator = {
             }
           }
 
-          competitorsMap[name].disciplineDetails[disc.name] = Math.round(rssPoints);
+          competitorsMap[name].disciplineDetails[disc.name] = { result: rawVal, rank: 0, points: Math.round(rssPoints) };
           competitorsMap[name].sumScore += rssPoints;
         });
       });
@@ -337,12 +406,11 @@ var ArchiveEvaluator = {
         });
       }
 
-      var customHeadersRss = ["Gesamt-Rang", tournament.headers[0] || "Nr.", tournament.headers[1] || "Name"];
+      var customHeadersRss = ["Platzierung", tournament.headers[0] || "Nr.", tournament.headers[1] || "Name", "Gesamt-Punkte"];
       disciplineHeaders.forEach(function(disc) {
         customHeadersRss.push(disc.name);
         customHeadersRss.push("RSS (" + disc.name + ")");
       });
-      customHeadersRss.push("Gesamt-Punkte");
 
       return {
         isOverall: true,
@@ -418,4 +486,5 @@ function parseStatus(rawVal, disciplineName) {
     effectiveScore: effectiveScore 
   };
 }
+
 window.ArchiveEvaluator = ArchiveEvaluator;
