@@ -38,7 +38,7 @@
             <div id="treeContainer" class="text-sm space-y-1">
                 <div class="p-4 bg-blue-50 border border-blue-100 rounded-lg text-blue-800 text-xs leading-relaxed">
                     <p class="font-semibold mb-1">Google Drive Live-Modus:</p>
-                    Die Turnierdatenbank wird beim Start direkt von Google Drive geladen.
+                    Die Turnierdatenbank wird beim Start direkt über die Web-App von Google Drive geladen.
                 </div>
             </div>
         </aside>
@@ -109,14 +109,13 @@
         let loadedTournamentsData = [];
         let currentTournament = null;
 
-        // Beim Start: JSON direkt von Google Drive laden
+        // Beim Start: JSON über Google Apps Script Web-App laden
         window.addEventListener('DOMContentLoaded', function() {
             if (typeof ArchiveEvaluator === 'undefined') {
                 console.error("Fehler: archiveEvaluator.js wurde nicht geladen.");
             }
 
-            // Google Drive Direkt-Download-Link
-            const jsonUrl = `https://script.google.com/macros/s/AKfycby1_KfBO22hkfdGSoA9_z2ApqpPiPHII4aRlrMVrptwIYLKC8_8ButX2pQAyD0cQjwb/exec`;
+            const jsonUrl = 'https://script.google.com/macros/s/AKfycby1_KfBO22hkfdGSoA9_z2ApqpPiPHII4aRlrMVrptwIYLKC8_8ButX2pQAyD0cQjwb/exec';
 
             fetch(jsonUrl)
                 .then(response => {
@@ -140,7 +139,7 @@
                     document.getElementById('treeContainer').innerHTML = `
                         <div class="p-4 bg-amber-50 border border-amber-200 rounded-lg text-amber-800 text-xs space-y-2">
                             <p class="font-semibold">CORS / Zugriffshinweis:</p>
-                            <p>Google Drive blockiert direkte Browserabfragen manchmal. Falls die Live-Verbindung fehlschlägt, kannst du die Datei alternativ lokal hochladen:</p>
+                            <p>Die Live-Verbindung ist fehlgeschlagen. Du kannst die JSON-Datei alternativ lokal wählen:</p>
                             <label class="block bg-blue-600 hover:bg-blue-700 text-white text-center py-2 px-3 rounded cursor-pointer font-medium">
                                 JSON-Datei manuell wählen
                                 <input type="file" id="jsonFileInput" accept=".json" class="hidden">
@@ -148,7 +147,6 @@
                         </div>
                     `;
 
-                    // Event-Listener für den Fallback-Upload aktivieren falls gewünscht
                     document.body.addEventListener('change', function(e) {
                         if (e.target && e.target.id === 'jsonFileInput') {
                             const file = e.target.files[0];
@@ -291,30 +289,49 @@
                 return;
             }
 
-            // Gesamtwertung
+            // Gesamtwertung (Rang-basiert) mit dynamischer Spaltenstruktur für alle Disziplinen
             const overallResult = ArchiveEvaluator.evaluateDiscipline(t, "gesamt", "rank");
             
             if (!overallResult.error && overallResult.rankings) {
+                let headerHtml = '';
+                overallResult.customHeaders.forEach(h => {
+                    headerHtml += `<th class="px-3 py-3 text-xs font-medium text-gray-500 uppercase tracking-wider bg-gray-50 text-center border-b">${h}</th>`;
+                });
+
                 let overallRowsHtml = '';
                 overallResult.rankings.forEach((res) => {
-                    overallRowsHtml += `
-                        <tr class="hover:bg-blue-50/50 text-sm">
-                            <td class="px-4 py-2 font-bold text-gray-700 w-16">${res.overallRank}</td>
-                            <td class="px-4 py-2 font-semibold text-gray-900">${res.name}</td>
-                            <td class="px-4 py-2 font-mono text-right text-gray-600">${res.totalPoints} Rang-Punkte</td>
-                        </tr>
+                    let rowHtml = `
+                        <tr class="hover:bg-blue-50/50 text-sm border-b border-gray-100">
+                            <td class="px-3 py-2 font-bold text-gray-700 text-center">${res.overallRank}</td>
+                            <td class="px-3 py-2 text-gray-600 font-mono text-center">${res.startNum || '-'}</td>
+                            <td class="px-3 py-2 font-semibold text-gray-900">${res.name}</td>
+                            <td class="px-3 py-2 font-mono font-bold text-blue-600 text-center bg-blue-50/30">${res.totalPoints}</td>
                     `;
+
+                    if (overallResult.systemMode === "rank") {
+                        overallResult.disciplineHeaders.forEach(disc => {
+                            const discData = res.disciplineRanksMap[disc.name] || { result: '-', rank: '-', points: '-' };
+                            rowHtml += `
+                                <td class="px-3 py-2 font-mono text-gray-700 text-center border-l border-gray-100">${discData.result}</td>
+                                <td class="px-3 py-2 font-mono text-gray-500 text-center">${discData.rank}</td>
+                                <td class="px-3 py-2 font-mono font-medium text-gray-900 text-center bg-gray-50/50">${discData.points}</td>
+                            `;
+                        });
+                    }
+                    rowHtml += `</tr>`;
+                    overallRowsHtml += rowHtml;
                 });
 
                 const overallDiv = document.createElement('div');
                 overallDiv.className = 'bg-white border-2 border-blue-500 rounded-lg overflow-hidden shadow-md mb-6';
                 overallDiv.innerHTML = `
                     <div class="bg-blue-600 text-white px-4 py-3 flex justify-between items-center">
-                        <h4 class="font-bold text-base">🏆 ${overallResult.disciplineKey}</h4>
-                        <span class="text-xs bg-blue-700 px-2 py-1 rounded">via archiveEvaluator.js</span>
+                        <h4 class="font-bold text-base">🏆 ${overallResult.disciplineKey} (Mittelwert bei Ties)</h4>
+                        <span class="text-xs bg-blue-700 px-2 py-1 rounded">archiveEvaluator.js</span>
                     </div>
                     <div class="overflow-x-auto">
-                        <table class="min-w-full divide-y divide-gray-200">
+                        <table class="min-w-full divide-y divide-gray-200 text-left">
+                            <thead><tr>${headerHtml}</tr></thead>
                             <tbody class="divide-y divide-gray-100">${overallRowsHtml}</tbody>
                         </table>
                     </div>
