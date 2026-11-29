@@ -115,9 +115,8 @@
                 console.error("Fehler: archiveEvaluator.js wurde nicht geladen.");
             }
 
-            const fileId = '1bUGcVmRZX_FvH79HNQR4IwFuq5MqMIHr';
             // Google Drive Direkt-Download-Link
-            const jsonUrl = `https://drive.google.com/uc?export=download&id=${fileId}`;
+            const jsonUrl = `https://script.google.com/macros/s/AKfycby1_KfBO22hkfdGSoA9_z2ApqpPiPHII4aRlrMVrptwIYLKC8_8ButX2pQAyD0cQjwb/exec`;
 
             fetch(jsonUrl)
                 .then(response => {
