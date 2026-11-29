@@ -1,7 +1,6 @@
 /**
  * archiveEvaluator.js
- * Korrigierte Version: Rang-basierte Gesamtwertung bildet bei Ties den Mittelwert 
- * und zeigt pro Disziplin: [Score] | [Rank] | [Points].
+ * Korrigierte Version: Fast Catch (und FC) wird als Zeit gewertet, reine Catch-Disziplinen laufen über Punkte.
  */
 
 var ArchiveEvaluator = {
@@ -21,7 +20,6 @@ var ArchiveEvaluator = {
       return this.evaluateOverall(tournament, systemMode);
     }
 
-    // Disziplinen beginnen im CSV/Array strikt ab Spalte 4 (Index 4)
     var colIndex = -1;
     var matchedHeaderName = "";
     
@@ -42,13 +40,14 @@ var ArchiveEvaluator = {
   },
 
   /**
-   * Hilfsfunktion für Einzeldisziplin (Standard-Competition-Ranking mit springenden Rängen: 1, 2, 2, 4)
+   * Hilfsfunktion für Einzeldisziplin
    */
   evaluateSingleDisciplineCol: function(tournament, colIndex, headerName) {
     var scoringType = "points_descending";
     var lowerHeader = headerName.toLowerCase();
     
-    if (lowerHeader.includes("fast") || lowerHeader.includes("catch")) {
+    // EXAKTE ERKENNUNG: Nur Fast-Catch oder Kürzel FC nutzen die Fast-Catch-Logik (Zeit aufsteigend)
+    if (lowerHeader.includes("fast") || lowerHeader === "fc" || lowerHeader.includes("fast-catch")) {
       scoringType = "fast_catch";
     } else if (lowerHeader.includes("time") || lowerHeader.includes("sek") || lowerHeader.includes("mta")) {
       scoringType = "time_descending";
@@ -72,7 +71,7 @@ var ArchiveEvaluator = {
         startNum: startNum,
         name: name,
         rawValue: rawValue,
-        status: status.type, // "valid", "np", "dq"
+        status: status.type, // "valid", "zero_catch", "np", "dq"
         parsedVal: status.val,
         catches: status.catches,
         effectiveScore: status.effectiveScore
@@ -84,16 +83,22 @@ var ArchiveEvaluator = {
       if (a.status !== b.status) {
         if (a.status === "valid") return -1;
         if (b.status === "valid") return 1;
+        if (a.status === "zero_catch") return -1;
+        if (b.status === "zero_catch") return 1;
         if (a.status === "np" && b.status === "dq") return -1;
         if (a.status === "dq" && b.status === "np") return 1;
       }
 
       if (a.status === "dq" || a.status === "np") return 0;
+      if (a.status === "zero_catch") {
+        return a.name.localeCompare(b.name);
+      }
 
       if (scoringType === "fast_catch" || scoringType === "time_ascending") {
         if (a.effectiveScore !== b.effectiveScore) return a.effectiveScore - b.effectiveScore;
-        return b.catches - a.catches;
+        return b.catches - a.catches; 
       } else {
+        // Standard (Punkte absteigend oder normale Catch-Disziplinen): Höhere Werte/Punkte zuerst
         return b.effectiveScore - a.effectiveScore;
       }
     });
@@ -120,7 +125,7 @@ var ArchiveEvaluator = {
       var j = i + 1;
       while (j < participants.length) {
         var next = participants[j];
-        var isTie = (next.status === "valid" && next.effectiveScore === curr.effectiveScore);
+        var isTie = (next.status === curr.status && next.effectiveScore === curr.effectiveScore);
         if (scoringType === "fast_catch") {
           isTie = isTie && (next.catches === curr.catches);
         }
@@ -184,18 +189,18 @@ var ArchiveEvaluator = {
         name: name,
         originalRow: row,
         sumScore: 0,
-        disciplineDetails: {} // Speichert pro Disziplin: { result, rank, points }
+        disciplineDetails: {}
       };
     });
 
     var self = this;
 
     if (systemMode === "rank") {
-      // --- RANG-BASIERTES WERTUNGSSYSTEM MIT MITTELWERTBILDUNG BEI TIES ---
       disciplineHeaders.forEach(function(disc) {
         var scoringType = "points_descending";
         var lowerHeader = disc.name.toLowerCase();
-        if (lowerHeader.includes("fast") || lowerHeader.includes("catch")) {
+        
+        if (lowerHeader.includes("fast") || lowerHeader === "fc" || lowerHeader.includes("fast-catch")) {
           scoringType = "fast_catch";
         } else if (lowerHeader.includes("time") || lowerHeader.includes("sek") || lowerHeader.includes("mta")) {
           scoringType = "time_descending";
@@ -219,15 +224,17 @@ var ArchiveEvaluator = {
           });
         });
 
-        // Sortierung wie in der Einzeldisziplin
         participants.sort(function(a, b) {
           if (a.status !== b.status) {
             if (a.status === "valid") return -1;
-            if (a.status === "valid") return 1;
+            if (b.status === "valid") return 1;
+            if (a.status === "zero_catch") return -1;
+            if (b.status === "zero_catch") return 1;
             if (a.status === "np" && b.status === "dq") return -1;
             if (a.status === "dq" && b.status === "np") return 1;
           }
           if (a.status === "dq" || a.status === "np") return 0;
+          if (a.status === "zero_catch") return 0;
           if (scoringType === "fast_catch" || scoringType === "time_ascending") {
             if (a.effectiveScore !== b.effectiveScore) return a.effectiveScore - b.effectiveScore;
             return b.catches - a.catches;
@@ -236,7 +243,6 @@ var ArchiveEvaluator = {
           }
         });
 
-        // Berechne Ränge inklusive Mittelwert bei Gleichstand (Ties)
         var i = 0;
         var disciplineMap = {};
 
@@ -254,7 +260,7 @@ var ArchiveEvaluator = {
           var j = i + 1;
           while (j < participants.length) {
             var next = participants[j];
-            var isTie = (next.status === "valid" && next.effectiveScore === curr.effectiveScore);
+            var isTie = (next.status === curr.status && next.effectiveScore === curr.effectiveScore);
             if (scoringType === "fast_catch") {
               isTie = isTie && (next.catches === curr.catches);
             }
@@ -266,7 +272,6 @@ var ArchiveEvaluator = {
             }
           }
 
-          // Arithmetischer Mittelwert der Plätze für die Tie-Gruppe
           var sumRanks = 0;
           for (var t = 0; t < tieGroup.length; t++) {
             sumRanks += (i + 1 + t);
@@ -284,7 +289,6 @@ var ArchiveEvaluator = {
           i = j;
         }
 
-        // Werte in competitorsMap eintragen und aufsummieren
         tournament.rows.forEach(function(row) {
           var name = (row[1] || "").trim();
           if (!name || !competitorsMap[name]) return;
@@ -302,7 +306,6 @@ var ArchiveEvaluator = {
         }
       }
 
-      // STABILE, GLOBALE GESAMTSORTIERUNG (Aufsteigend nach Punkten, bei Gleichstand alphabetisch nach Name)
       overallList.sort(function(a, b) {
         if (a.sumScore !== b.sumScore) {
           return a.sumScore - b.sumScore;
@@ -342,12 +345,12 @@ var ArchiveEvaluator = {
       };
 
     } else {
-      // --- RELATIVES WERTUNGSSYSTEM (RSS) ---
+      // --- RSS ---
       disciplineHeaders.forEach(function(disc) {
         var lowerH = disc.name.toLowerCase();
-        var isMinBest = lowerH.includes("fast") || lowerH.includes("tapir") || lowerH.includes("running");
+        var isMinBest = lowerH.includes("fast") || lowerH === "fc" || lowerH.includes("fast-catch") || lowerH.includes("tapir") || lowerH.includes("running");
         var benchmarkVal = 100;
-        if (lowerH.includes("fast")) benchmarkVal = 15;
+        if (lowerH.includes("fast") || lowerH === "fc") benchmarkVal = 15;
         if (lowerH.includes("endurance")) benchmarkVal = 50;
 
         tournament.rows.forEach(function(row) {
@@ -362,7 +365,7 @@ var ArchiveEvaluator = {
             rssPoints = -200;
           } else if (status.type === "dq") {
             rssPoints = -300;
-          } else if (status.type === "valid") {
+          } else if (status.type === "valid" || status.type === "zero_catch") {
             var score = status.effectiveScore;
             if (isMinBest) {
               if (score > 0) {
@@ -445,7 +448,7 @@ function parseStatus(rawVal, disciplineName) {
   }
 
   var lowerDisc = (disciplineName || "").toLowerCase();
-  var isFastCatch = lowerDisc.includes("fast") || lowerDisc.includes("catch");
+  var isFastCatch = lowerDisc.includes("fast") || lowerDisc === "fc" || lowerDisc.includes("fast-catch");
 
   var catchMatch = clean.match(/(\d+)\s*c/);
   var catches = catchMatch ? parseInt(catchMatch[1], 10) : 0;
@@ -458,6 +461,12 @@ function parseStatus(rawVal, disciplineName) {
       val = p;
       break;
     }
+  }
+
+  var isZeroCatchText = (clean === "0" || clean === "0c" || clean === "0 c" || clean === "0f" || clean === "0 f" || (catches === 0 && val === 0));
+
+  if (isFastCatch && isZeroCatchText) {
+    return { type: "zero_catch", val: 0, catches: 0, effectiveScore: 999999 };
   }
 
   var effectiveScore = val;
