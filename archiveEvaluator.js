@@ -1,21 +1,17 @@
 /**
  * archiveEvaluator.js
- * Inklusive Nationalität & Geschlecht, NP-Mittelwertbildung bei Overall, 
- * sowie offizielle RSS-Benchmark-Werte (MTA max 50, Endurance 80, Tapir 90, Aussie 40=90 / 30=80, FC MIN=15).
+ * Nutzt zentral die DisciplineConfig für fehlerfreie Namenserkennung & Benchmarks.
  */
 
 var ArchiveEvaluator = {
 
-  /**
-   * Zentraler Einstiegspunkt für die Auswertung.
-   */
   evaluateDiscipline: function(tournament, disciplineQuery, systemMode) {
     if (!tournament || !tournament.headers || !tournament.rows) {
       return { error: "Ungültige Turnierdaten" };
     }
 
     var cleanQuery = (disciplineQuery || "").trim().toLowerCase();
-    systemMode = systemMode || "rank"; // Standard: Rang-basiert
+    systemMode = systemMode || "rank";
     
     if (cleanQuery === "gesamt" || cleanQuery === "overall") {
       return this.evaluateOverall(tournament, systemMode);
@@ -40,9 +36,6 @@ var ArchiveEvaluator = {
     return this.evaluateSingleDisciplineCol(tournament, colIndex, matchedHeaderName);
   },
 
-  /**
-   * Hilfsfunktion für Einzeldisziplin
-   */
   evaluateSingleDisciplineCol: function(tournament, colIndex, headerName) {
     var scoringType = "points_descending";
     var lowerHeader = headerName.toLowerCase();
@@ -161,9 +154,6 @@ var ArchiveEvaluator = {
     };
   },
 
-  /**
-   * Gesamtwertung (Overall)
-   */
   evaluateOverall: function(tournament, systemMode) {
     systemMode = systemMode || "rank";
 
@@ -362,30 +352,10 @@ var ArchiveEvaluator = {
       };
 
     } else {
-      // --- RSS (Relative Scoring System nach offiziellem Regelwerk) ---
+      // --- RSS (Relative Scoring System via DisciplineConfig) ---
       disciplineHeaders.forEach(function(disc) {
-        var lowerH = disc.name.toLowerCase();
-        
-        var isMinBest = lowerH.includes("fast") || lowerH === "fc" || lowerH.includes("fast-catch");
-        var benchmarkVal = 100; // Standard für Accuracy, Trick Catch etc.
-
-        if (isMinBest) {
-          benchmarkVal = 15; // Fast Catch MIN = 15
-        } else if (lowerH.includes("mta")) {
-          benchmarkVal = 50; // MTA MAX = 50 (deckelt bei 1000P)
-        } else if (lowerH.includes("endurance")) {
-          benchmarkVal = 80; // Endurance MAX = 80
-        } else if (lowerH.includes("tapir") || lowerH.includes("running")) {
-          benchmarkVal = 90; // Tapir Terror MAX = 90
-        } else if (lowerH.includes("aussie")) {
-          if (lowerH.includes("40")) {
-            benchmarkVal = 90; // Aussie 40 -> MAX = 90
-          } else if (lowerH.includes("30")) {
-            benchmarkVal = 80; // Aussie 30 -> MAX = 80
-          } else {
-            benchmarkVal = 100; // Standard Aussie Round
-          }
-        }
+        // Zentrale Konfiguration über die Mapping-Datei abrufen
+        var config = DisciplineConfig.getConfigForDiscipline(disc.name);
 
         tournament.rows.forEach(function(row) {
           var name = (row[1] || "").trim();
@@ -402,16 +372,16 @@ var ArchiveEvaluator = {
           } else if (status.type === "valid" || status.type === "zero_catch") {
             var score = status.effectiveScore;
             
-            if (isMinBest) {
+            if (config.isMinBest) {
               if (score > 0) {
-                rssPoints = 500 * Math.log10(1 + 99 * (benchmarkVal / score));
+                rssPoints = 500 * Math.log10(1 + 99 * (config.benchmarkVal / score));
               }
             } else {
-              rssPoints = 500 * Math.log10(1 + 99 * (score / benchmarkVal));
+              rssPoints = 500 * Math.log10(1 + 99 * (score / config.benchmarkVal));
               
-              // MTA-Spezialregel: Maximal 1000 Punkte möglich
-              if (lowerH.includes("mta") && rssPoints > 1000) {
-                rssPoints = 1000;
+              // Obergrenze / Deckelung beachten (z.B. MTA bei 1000P)
+              if (config.maxPoints && rssPoints > config.maxPoints) {
+                rssPoints = config.maxPoints;
               }
             }
           }
