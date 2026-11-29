@@ -1,7 +1,7 @@
 /**
  * archiveEvaluator.js
  * Korrigierte Version: Rang-basierte Gesamtwertung bildet bei Ties den Mittelwert 
- * und zeigt pro Disziplin: [Ergebnis] | [Platzierung] | [Rang-Punkte].
+ * und zeigt pro Disziplin: [Score] | [Rank] | [Points].
  */
 
 var ArchiveEvaluator = {
@@ -83,7 +83,7 @@ var ArchiveEvaluator = {
     participants.sort(function(a, b) {
       if (a.status !== b.status) {
         if (a.status === "valid") return -1;
-        if (a.status === "valid") return 1;
+        if (b.status === "valid") return 1;
         if (a.status === "np" && b.status === "dq") return -1;
         if (a.status === "dq" && b.status === "np") return 1;
       }
@@ -223,7 +223,7 @@ var ArchiveEvaluator = {
         participants.sort(function(a, b) {
           if (a.status !== b.status) {
             if (a.status === "valid") return -1;
-            if (b.status === "valid") return 1;
+            if (a.status === "valid") return 1;
             if (a.status === "np" && b.status === "dq") return -1;
             if (a.status === "dq" && b.status === "np") return 1;
           }
@@ -266,7 +266,7 @@ var ArchiveEvaluator = {
             }
           }
 
-          // Arithmetischer Mittelwert der Plätze für die Tie-Gruppe (z.B. Plätze 2,3,4 -> Mittelwert 3.0)
+          // Arithmetischer Mittelwert der Plätze für die Tie-Gruppe
           var sumRanks = 0;
           for (var t = 0; t < tieGroup.length; t++) {
             sumRanks += (i + 1 + t);
@@ -276,8 +276,8 @@ var ArchiveEvaluator = {
           for (var t = 0; t < tieGroup.length; t++) {
             disciplineMap[tieGroup[t].name] = {
               result: tieGroup[t].rawValue,
-              rank: i + 1, // Die offizielle Platzierung (z.B. Platz 2)
-              points: Math.round(avgRank * 100) / 100 // Rangpunkte als Mittelwert (z.B. 3.0)
+              rank: i + 1, 
+              points: Math.round(avgRank * 100) / 100 
             };
           }
 
@@ -302,8 +302,12 @@ var ArchiveEvaluator = {
         }
       }
 
+      // STABILE, GLOBALE GESAMTSORTIERUNG (Aufsteigend nach Punkten, bei Gleichstand alphabetisch nach Name)
       overallList.sort(function(a, b) {
-        return a.sumScore - b.sumScore;
+        if (a.sumScore !== b.sumScore) {
+          return a.sumScore - b.sumScore;
+        }
+        return a.name.localeCompare(b.name);
       });
 
       var finalRankings = [];
@@ -323,12 +327,9 @@ var ArchiveEvaluator = {
         });
       }
 
-      // Spaltenstruktur aufbauen: [Platzierung, Name, Rang-Punkte, Disc1_Ergebnis, Disc1_Platz, Disc1_Punkte, ...]
-      var customHeaders = ["Platzierung", tournament.headers[0] || "Nr.", tournament.headers[1] || "Name", "Rang-Punkte"];
+      var customHeaders = ["Rank", tournament.headers[0] || "Start-Nbr.", tournament.headers[1] || "Participants", "Total"];
       disciplineHeaders.forEach(function(disc) {
-        customHeaders.push(disc.name + " (Erg)");
-        customHeaders.push(disc.name + " (Pl.)");
-        customHeaders.push(disc.name + " (Pkt)");
+        customHeaders.push(disc.name);
       });
 
       return {
@@ -342,7 +343,6 @@ var ArchiveEvaluator = {
 
     } else {
       // --- RELATIVES WERTUNGSSYSTEM (RSS) ---
-      // (Bleibt unverändert stabil)
       disciplineHeaders.forEach(function(disc) {
         var lowerH = disc.name.toLowerCase();
         var isMinBest = lowerH.includes("fast") || lowerH.includes("tapir") || lowerH.includes("running");
@@ -386,7 +386,10 @@ var ArchiveEvaluator = {
       }
 
       overallListRss.sort(function(a, b) {
-        return b.sumScore - a.sumScore;
+        if (b.sumScore !== a.sumScore) {
+          return b.sumScore - a.sumScore;
+        }
+        return a.name.localeCompare(b.name);
       });
 
       var finalRankingsRss = [];
@@ -406,10 +409,9 @@ var ArchiveEvaluator = {
         });
       }
 
-      var customHeadersRss = ["Platzierung", tournament.headers[0] || "Nr.", tournament.headers[1] || "Name", "Gesamt-Punkte"];
+      var customHeadersRss = ["Rank", tournament.headers[0] || "Start-Nbr.", tournament.headers[1] || "Participants", "Total"];
       disciplineHeaders.forEach(function(disc) {
         customHeadersRss.push(disc.name);
-        customHeadersRss.push("RSS (" + disc.name + ")");
       });
 
       return {
