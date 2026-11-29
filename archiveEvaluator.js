@@ -1,6 +1,7 @@
 /**
  * archiveEvaluator.js
- * Inklusive Nationalität & Geschlecht in der Overall-Rang-Ansicht.
+ * Inklusive Nationalität & Geschlecht, NP-Mittelwertbildung bei Overall, 
+ * sowie offizielle RSS-Benchmark-Werte (MTA max 50, Endurance 80, Tapir 90, Aussie 40=90 / 30=80, FC MIN=15).
  */
 
 var ArchiveEvaluator = {
@@ -105,13 +106,6 @@ var ArchiveEvaluator = {
 
     var rankedParticipants = [];
     var i = 0;
-    var validAndZeroCount = 0;
-
-    for (var idx = 0; idx < participants.length; idx++) {
-      if (participants[idx].status === "valid" || participants[idx].status === "zero_catch") {
-        validAndZeroCount++;
-      }
-    }
     
     while (i < participants.length) {
       var curr = participants[i];
@@ -190,8 +184,8 @@ var ArchiveEvaluator = {
     tournament.rows.forEach(function(row) {
       var startNum = (row[0] || "").trim();
       var name = (row[1] || "").trim();
-      var nat = (row[2] || "").trim();   // Spalte für Nationalität
-      var gender = (row[3] || "").trim(); // Spalte für Geschlecht
+      var nat = (row[2] || "").trim();   
+      var gender = (row[3] || "").trim(); 
 
       if (!name || name === "") return;
 
@@ -353,7 +347,7 @@ var ArchiveEvaluator = {
         });
       }
 
-      var customHeaders = ["Rank", tournament.headers[0] || "Start-Nbr.", tournament.headers[1] || "Participants", "Nat", "Gender", "Total"];
+      var customHeaders = ["Rank", tournament.headers[0] || "Start-Nbr.", tournament.headers[1] || "Participants", "NA", "CA", "Total"];
       disciplineHeaders.forEach(function(disc) {
         customHeaders.push(disc.name);
       });
@@ -368,13 +362,30 @@ var ArchiveEvaluator = {
       };
 
     } else {
-      // --- RSS ---
+      // --- RSS (Relative Scoring System nach offiziellem Regelwerk) ---
       disciplineHeaders.forEach(function(disc) {
         var lowerH = disc.name.toLowerCase();
-        var isMinBest = lowerH.includes("fast") || lowerH === "fc" || lowerH.includes("fast-catch") || lowerH.includes("tapir") || lowerH.includes("running");
-        var benchmarkVal = 100;
-        if (lowerH.includes("fast") || lowerH === "fc") benchmarkVal = 15;
-        if (lowerH.includes("endurance")) benchmarkVal = 50;
+        
+        var isMinBest = lowerH.includes("fast") || lowerH === "fc" || lowerH.includes("fast-catch");
+        var benchmarkVal = 100; // Standard für Accuracy, Trick Catch etc.
+
+        if (isMinBest) {
+          benchmarkVal = 15; // Fast Catch MIN = 15
+        } else if (lowerH.includes("mta")) {
+          benchmarkVal = 50; // MTA MAX = 50 (deckelt bei 1000P)
+        } else if (lowerH.includes("endurance")) {
+          benchmarkVal = 80; // Endurance MAX = 80
+        } else if (lowerH.includes("tapir") || lowerH.includes("running")) {
+          benchmarkVal = 90; // Tapir Terror MAX = 90
+        } else if (lowerH.includes("aussie")) {
+          if (lowerH.includes("40")) {
+            benchmarkVal = 90; // Aussie 40 -> MAX = 90
+          } else if (lowerH.includes("30")) {
+            benchmarkVal = 80; // Aussie 30 -> MAX = 80
+          } else {
+            benchmarkVal = 100; // Standard Aussie Round
+          }
+        }
 
         tournament.rows.forEach(function(row) {
           var name = (row[1] || "").trim();
@@ -390,16 +401,22 @@ var ArchiveEvaluator = {
             rssPoints = -300;
           } else if (status.type === "valid" || status.type === "zero_catch") {
             var score = status.effectiveScore;
+            
             if (isMinBest) {
               if (score > 0) {
                 rssPoints = 500 * Math.log10(1 + 99 * (benchmarkVal / score));
               }
             } else {
               rssPoints = 500 * Math.log10(1 + 99 * (score / benchmarkVal));
+              
+              // MTA-Spezialregel: Maximal 1000 Punkte möglich
+              if (lowerH.includes("mta") && rssPoints > 1000) {
+                rssPoints = 1000;
+              }
             }
           }
 
-          competitorsMap[name].disciplineDetails[disc.name] = { result: rawVal, rank: 0, points: Math.round(rssPoints) };
+          competitorsMap[name].disciplineDetails[disc.name] = { result: rawVal, rank: 0, points: Math.round(rssPoints * 10) / 10 };
           competitorsMap[name].sumScore += rssPoints;
         });
       });
@@ -437,7 +454,7 @@ var ArchiveEvaluator = {
         });
       }
 
-      var customHeadersRss = ["Rank", tournament.headers[0] || "Start-Nbr.", tournament.headers[1] || "Participants", "Nat", "Gender", "Total"];
+      var customHeadersRss = ["Rank", tournament.headers[0] || "Start-Nbr.", tournament.headers[1] || "Participants", "NA", "CA", "Total"];
       disciplineHeaders.forEach(function(disc) {
         customHeadersRss.push(disc.name);
       });
