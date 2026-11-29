@@ -1,0 +1,400 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Boomerang Tournament Archive & Evaluator</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        .tree-children { display: none; margin-left: 1rem; }
+        .tree-children.open { display: block; }
+    </style>
+</head>
+<body class="bg-gray-100 text-gray-900 font-sans h-screen flex flex-col overflow-hidden">
+
+    <!-- Header mit separaten Buttons für JS-Evaluator und JSON -->
+    <header class="bg-slate-800 text-white shadow px-6 py-4 flex justify-between items-center z-10">
+        <div class="flex items-center space-x-3">
+            <span class="text-2xl">🪃</span>
+            <h1 class="text-lg font-bold tracking-wide">Boomerang Tournament Archive & Evaluator</h1>
+        </div>
+        <div class="flex items-center space-x-4">
+            <!-- 1. JS-Evaluator Datei laden -->
+            <div class="flex items-center space-x-2">
+                <label class="bg-emerald-600 hover:bg-emerald-700 text-white px-3 py-2 rounded text-xs cursor-pointer shadow transition font-medium flex items-center space-x-1">
+                    <span>⚙️ Evaluator (`archiveEvaluator.js`)</span>
+                    <input type="file" id="jsFileInput" accept=".js" class="hidden">
+                </label>
+                <span id="jsStatus" class="text-xs text-red-400 italic">Fehlt</span>
+            </div>
+
+            <!-- 2. JSON-Datenbank laden -->
+            <div class="flex items-center space-x-2 border-l border-slate-600 pl-4">
+                <label class="bg-blue-600 hover:bg-blue-700 text-white px-3 py-2 rounded text-xs cursor-pointer shadow transition font-medium flex items-center space-x-1">
+                    <span>📁 JSON (`archive_all.json`)</span>
+                    <input type="file" id="jsonFileInput" accept=".json" class="hidden">
+                </label>
+                <span id="fileStatus" class="text-xs text-gray-400 italic">Fehlt</span>
+            </div>
+        </div>
+    </header>
+
+    <!-- Main App Container -->
+    <div class="flex flex-1 overflow-hidden">
+        
+        <!-- Sidebar: Tree Explorer -->
+        <aside class="w-80 bg-white border-r border-gray-200 flex flex-col overflow-y-auto p-4 shadow-sm">
+            <div class="flex justify-between items-center mb-3">
+                <h2 class="text-xs font-semibold text-gray-400 uppercase tracking-wider">Archiv Explorer</h2>
+                <span id="treeStats" class="text-xs text-gray-400"></span>
+            </div>
+            <div id="treeContainer" class="text-sm space-y-1">
+                <div class="p-4 bg-blue-50 border border-blue-100 rounded-lg text-blue-800 text-xs leading-relaxed space-y-2">
+                    <p class="font-semibold">Lokaler Workflow:</p>
+                    <ol class="list-decimal list-inside space-y-1">
+                        <li>Wähle zuerst deine <code class="bg-blue-100 px-1 rounded font-mono">archiveEvaluator.js</code>.</li>
+                        <li>Wähle dann deine <code class="bg-blue-100 px-1 rounded font-mono">archive_all.json</code>.</li>
+                        <li>Klicke links im Baum auf ein Turnier.</li>
+                    </ol>
+                </div>
+            </div>
+        </aside>
+
+        <!-- Content Area -->
+        <main class="flex-1 flex flex-col overflow-y-auto p-8 bg-gray-50">
+            <div id="welcomeScreen" class="flex flex-col items-center justify-center h-full text-center text-gray-500 max-w-md mx-auto">
+                <div class="w-16 h-16 bg-blue-50 text-blue-600 rounded-full flex items-center justify-center text-2xl mb-4 shadow-sm">🪃</div>
+                <h3 class="text-lg font-bold text-gray-700 mb-1">Bereit für den Start</h3>
+                <p class="text-sm text-gray-500">Lade oben beide Dateien über die Buttons hoch, um die Turniere im Explorer zu durchsuchen und auszuwerten.</p>
+            </div>
+
+            <div id="tournamentView" class="hidden space-y-6 max-w-7xl mx-auto w-full">
+                <!-- Meta Card -->
+                <div class="bg-white shadow-sm rounded-lg p-6 border border-gray-200 flex justify-between items-start">
+                    <div>
+                        <div class="flex items-center space-x-2">
+                            <span id="metaArchive" class="bg-blue-100 text-blue-800 text-xs font-semibold px-2.5 py-0.5 rounded"></span>
+                            <span id="metaYear" class="text-xs font-medium text-gray-500 bg-gray-100 px-2.5 py-0.5 rounded"></span>
+                        </div>
+                        <h2 id="metaTitle" class="text-2xl font-bold text-gray-800 mt-2"></h2>
+                        <p id="metaLocationDate" class="text-sm text-gray-600 mt-1 flex items-center space-x-4">
+                            <span id="metaLocation"></span>
+                            <span id="metaDate"></span>
+                        </p>
+                    </div>
+                    <div class="text-right">
+                        <span class="text-xs font-mono text-gray-400 bg-gray-50 px-2 py-1 rounded border border-gray-100" id="metaUid"></span>
+                    </div>
+                </div>
+
+                <!-- Tabs Navigation -->
+                <div class="flex border-b border-gray-200 space-x-6">
+                    <button id="tabBtnRows" class="py-2.5 px-1 font-semibold text-blue-600 border-b-2 border-blue-600 text-sm focus:outline-none transition" onclick="switchTab('rows')">Rohe Daten & Teilnehmer</button>
+                    <button id="tabBtnRankings" class="py-2.5 px-1 font-semibold text-gray-500 hover:text-gray-700 text-sm focus:outline-none transition" onclick="switchTab('rankings')">Automatische Wertungen & Rankings</button>
+                </div>
+
+                <!-- Tab 1: Raw Data Table -->
+                <div id="tabContentRows" class="bg-white shadow-sm rounded-lg overflow-hidden border border-gray-200">
+                    <div class="px-6 py-4 border-b border-gray-100 bg-gray-50/50 flex justify-between items-center">
+                        <h3 class="text-sm font-semibold text-gray-700">Teilnehmer-Datensätze (Originaltabelle)</h3>
+                        <span id="rowCount" class="text-xs text-gray-500"></span>
+                    </div>
+                    <div class="overflow-x-auto">
+                        <table id="rawTable" class="min-w-full divide-y divide-gray-200 text-sm text-left">
+                            <thead class="bg-gray-50 text-gray-700 font-semibold" id="tableHeader"></thead>
+                            <tbody class="divide-y divide-gray-200 bg-white" id="tableBody"></tbody>
+                        </table>
+                    </div>
+                </div>
+
+                <!-- Tab 2: Calculated Rankings -->
+                <div id="tabContentRankings" class="hidden space-y-6">
+                    <div class="bg-white shadow-sm rounded-lg p-6 border border-gray-200">
+                        <h3 class="text-lg font-bold text-gray-800 mb-2">Gesamtwertung & Disziplin-Auswertungen</h3>
+                        <p class="text-sm text-gray-500 mb-6">Automatische Berechnung über deine geladene <code class="bg-gray-100 px-1 py-0.5 rounded font-mono">archiveEvaluator.js</code>.</p>
+                        <div id="rankingsContainer" class="space-y-8">
+                            <!-- Dynamische Rankings -->
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </main>
+    </div>
+
+    <!-- JavaScript Logik & Dateiverarbeitung -->
+    <script>
+        let loadedTournamentsData = [];
+        let currentTournament = null;
+
+        // 1. archiveEvaluator.js per Upload einlesen und im Browser registrieren
+        document.getElementById('jsFileInput').addEventListener('change', function(event) {
+            const file = event.target.files[0];
+            if (!file) return;
+
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                try {
+                    const jsCode = e.target.result;
+                    const scriptTag = document.createElement('script');
+                    scriptTag.textContent = jsCode;
+                    document.head.appendChild(scriptTag);
+
+                    if (typeof ArchiveEvaluator !== 'undefined') {
+                        document.getElementById('jsStatus').textContent = `${file.name} geladen`;
+                        document.getElementById('jsStatus').className = "text-xs text-emerald-600 font-semibold";
+                    } else {
+                        throw new Error("ArchiveEvaluator Objekt wurde im Code nicht gefunden.");
+                    }
+                } catch (err) {
+                    alert('Fehler beim Laden der Evaluator-JS-Datei: ' + err.message);
+                }
+            };
+            reader.readAsText(file);
+        });
+
+        // 2. archive_all.json per Upload einlesen
+        document.getElementById('jsonFileInput').addEventListener('change', function(event) {
+            const file = event.target.files[0];
+            if (!file) return;
+
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                try {
+                    const parsed = JSON.parse(e.target.result);
+                    loadedTournamentsData = Array.isArray(parsed) ? parsed : (parsed.tournaments || []);
+                    
+                    document.getElementById('fileStatus').textContent = `${loadedTournamentsData.length} Turniere`;
+                    document.getElementById('fileStatus').className = "text-xs text-emerald-600 font-semibold";
+                    document.getElementById('treeStats').textContent = `${loadedTournamentsData.length} Turniere`;
+                    
+                    buildTree(loadedTournamentsData);
+                } catch (err) {
+                    alert('Fehler beim Parsen der JSON-Datei: ' + err.message);
+                }
+            };
+            reader.readAsText(file);
+        });
+
+        function buildTree(tournaments) {
+            const treeContainer = document.getElementById('treeContainer');
+            treeContainer.innerHTML = '';
+
+            const treeMap = {};
+
+            tournaments.forEach((t, index) => {
+                const archive = t.meta?.archive || 'UNKNOWN';
+                const year = t.meta?.year || 'Unknown Year';
+                
+                if (!treeMap[archive]) treeMap[archive] = {};
+                if (!treeMap[archive][year]) treeMap[archive][year] = [];
+                
+                treeMap[archive][year].push({ tournament: t, index: index });
+            });
+
+            for (const [archive, years] of Object.entries(treeMap)) {
+                const archiveDiv = document.createElement('div');
+                archiveDiv.className = 'mb-1';
+                
+                const archiveHeader = document.createElement('div');
+                archiveHeader.className = 'font-bold text-gray-700 hover:text-blue-600 flex items-center justify-between py-1.5 px-2 rounded hover:bg-gray-100 cursor-pointer text-xs uppercase tracking-wider';
+                archiveHeader.innerHTML = `<span>📁 ${archive}</span> <span class="text-gray-400 font-mono">▼</span>`;
+                
+                const yearsDiv = document.createElement('div');
+                yearsDiv.className = 'tree-children pl-2 space-y-1 mt-1 border-l border-gray-200 ml-2';
+
+                archiveHeader.onclick = () => {
+                    yearsDiv.classList.toggle('open');
+                };
+
+                archiveDiv.appendChild(archiveHeader);
+
+                const sortedYears = Object.keys(years).sort((a, b) => b.localeCompare(a));
+
+                sortedYears.forEach(year => {
+                    const items = years[year];
+                    const yearDiv = document.createElement('div');
+                    
+                    const yearHeader = document.createElement('div');
+                    yearHeader.className = 'font-semibold text-gray-600 hover:text-blue-600 py-1 px-2 rounded hover:bg-gray-100 cursor-pointer flex justify-between items-center text-xs';
+                    yearHeader.innerHTML = `<span>📂 ${year}</span> <span class="text-gray-400 text-[10px] bg-gray-100 px-1.5 py-0.5 rounded">${items.length}</span>`;
+
+                    const itemsDiv = document.createElement('div');
+                    itemsDiv.className = 'tree-children pl-2 space-y-0.5 mt-1 border-l border-gray-100 ml-2';
+
+                    yearHeader.onclick = (e) => {
+                        e.stopPropagation();
+                        itemsDiv.classList.toggle('open');
+                    };
+
+                    yearDiv.appendChild(yearHeader);
+
+                    items.forEach(item => {
+                        const tItem = document.createElement('div');
+                        tItem.className = 'text-xs text-gray-600 hover:text-blue-600 hover:bg-blue-50 py-1 px-2 rounded cursor-pointer truncate font-mono';
+                        tItem.textContent = item.tournament.meta?.id || 'Unbenanntes Turnier';
+                        tItem.title = item.tournament.meta?.id || '';
+                        tItem.onclick = (e) => {
+                            e.stopPropagation();
+                            selectTournament(item.tournament);
+                        };
+                        itemsDiv.appendChild(tItem);
+                    });
+
+                    yearDiv.appendChild(itemsDiv);
+                    yearsDiv.appendChild(yearDiv);
+                });
+
+                archiveDiv.appendChild(yearsDiv);
+                treeContainer.appendChild(archiveDiv);
+            }
+        }
+
+        function selectTournament(t) {
+            currentTournament = t;
+            document.getElementById('welcomeScreen').classList.add('hidden');
+            document.getElementById('tournamentView').classList.remove('hidden');
+
+            document.getElementById('metaArchive').textContent = t.meta?.archive || '';
+            document.getElementById('metaYear').textContent = t.meta?.year || '';
+            document.getElementById('metaTitle').textContent = t.meta?.id || 'Turnierdetails';
+            document.getElementById('metaLocation').textContent = `📍 Ort: ${t.meta?.location || 'Unbekannt'}`;
+            document.getElementById('metaDate').textContent = `📅 Datum: ${t.meta?.date || 'Unbekannt'}`;
+            document.getElementById('metaUid').textContent = `UID: ${t.meta?.uid || ''}`;
+
+            const headerRow = document.getElementById('tableHeader');
+            const bodyRows = document.getElementById('tableBody');
+            headerRow.innerHTML = '';
+            bodyRows.innerHTML = '';
+
+            if (t.headers) {
+                let tr = document.createElement('tr');
+                t.headers.forEach(h => {
+                    let th = document.createElement('th');
+                    th.className = 'px-6 py-3 text-xs font-medium text-gray-500 uppercase tracking-wider bg-gray-50';
+                    th.textContent = h;
+                    tr.appendChild(th);
+                });
+                headerRow.appendChild(tr);
+            }
+
+            if (t.rows) {
+                document.getElementById('rowCount').textContent = `${t.rows.length} Teilnehmer`;
+                t.rows.forEach(row => {
+                    let tr = document.createElement('tr');
+                    tr.className = 'hover:bg-gray-50/80 transition';
+                    row.forEach(cell => {
+                        let td = document.createElement('td');
+                        td.className = 'px-6 py-3 whitespace-nowrap text-sm text-gray-700';
+                        td.textContent = cell;
+                        tr.appendChild(td);
+                    });
+                    bodyRows.appendChild(tr);
+                });
+            }
+
+            renderEvaluations(t);
+        }
+
+        // 3. Auswertung über den geladenen ArchiveEvaluator durchführen
+        function renderEvaluations(t) {
+            const container = document.getElementById('rankingsContainer');
+            container.innerHTML = '';
+
+            if (typeof ArchiveEvaluator === 'undefined') {
+                container.innerHTML = `
+                    <div class="p-4 bg-amber-50 border border-amber-200 rounded-lg text-amber-800 text-sm">
+                        <p class="font-semibold mb-1">Evaluator noch nicht geladen</p>
+                        <p>Bitte wähle oben im Header über den grünen Button deine <code class="bg-amber-100 px-1 rounded font-mono">archiveEvaluator.js</code> aus.</p>
+                    </div>
+                `;
+                return;
+            }
+
+            // Gesamtwertung (Overall) über ArchiveEvaluator berechnen
+            const overallResult = ArchiveEvaluator.evaluateDiscipline(t, "gesamt", "rank");
+            
+            if (!overallResult.error && overallResult.rankings) {
+                let overallRowsHtml = '';
+                overallResult.rankings.forEach((res) => {
+                    overallRowsHtml += `
+                        <tr class="hover:bg-blue-50/50 text-sm">
+                            <td class="px-4 py-2 font-bold text-gray-700 w-16">${res.overallRank}</td>
+                            <td class="px-4 py-2 font-semibold text-gray-900">${res.name}</td>
+                            <td class="px-4 py-2 font-mono text-right text-gray-600">${res.totalPoints} Rang-Punkte</td>
+                        </tr>
+                    `;
+                });
+
+                const overallDiv = document.createElement('div');
+                overallDiv.className = 'bg-white border-2 border-blue-500 rounded-lg overflow-hidden shadow-md mb-6';
+                overallDiv.innerHTML = `
+                    <div class="bg-blue-600 text-white px-4 py-3 flex justify-between items-center">
+                        <h4 class="font-bold text-base">🏆 ${overallResult.disciplineKey}</h4>
+                        <span class="text-xs bg-blue-700 px-2 py-1 rounded">Automatisch via ArchiveEvaluator</span>
+                    </div>
+                    <div class="overflow-x-auto">
+                        <table class="min-w-full divide-y divide-gray-200">
+                            <tbody class="divide-y divide-gray-100">${overallRowsHtml}</tbody>
+                        </table>
+                    </div>
+                `;
+                container.appendChild(overallDiv);
+            }
+
+            // Einzeldisziplinen ab Spalte 5 (Index >= 4) über ArchiveEvaluator auswerten
+            for (let i = 4; i < t.headers.length; i++) {
+                const headerName = t.headers[i];
+                if (!headerName || headerName.trim() === "") continue;
+
+                const discResult = ArchiveEvaluator.evaluateDiscipline(t, headerName, "rank");
+                if (discResult.error || !discResult.rankings) continue;
+
+                let rowsHtml = '';
+                discResult.rankings.forEach((p) => {
+                    rowsHtml += `
+                        <tr class="hover:bg-gray-50 text-sm">
+                            <td class="px-4 py-2 font-semibold text-gray-500 w-16">${p.rank}</td>
+                            <td class="px-4 py-2 text-gray-800">${p.name}</td>
+                            <td class="px-4 py-2 font-mono text-right font-medium text-blue-600">${p.result !== undefined ? p.result : '-'}</td>
+                        </tr>
+                    `;
+                });
+
+                const discDiv = document.createElement('div');
+                discDiv.className = 'bg-white border border-gray-200 rounded-lg overflow-hidden shadow-sm';
+                discDiv.innerHTML = `
+                    <div class="bg-gray-50 px-4 py-3 border-b border-gray-200 flex justify-between items-center">
+                        <h4 class="font-bold text-gray-700 text-sm">🎯 Disziplin: ${discResult.disciplineKey}</h4>
+                    </div>
+                    <div class="overflow-x-auto max-h-60">
+                        <table class="min-w-full divide-y divide-gray-100">
+                            <tbody class="divide-y divide-gray-100">${rowsHtml}</tbody>
+                        </table>
+                    </div>
+                `;
+                container.appendChild(discDiv);
+            }
+        }
+
+        function switchTab(tab) {
+            const btnRows = document.getElementById('tabBtnRows');
+            const btnRankings = document.getElementById('tabBtnRankings');
+            const contentRows = document.getElementById('tabContentRows');
+            const contentRankings = document.getElementById('tabContentRankings');
+
+            if (tab === 'rows') {
+                btnRows.className = "py-2.5 px-1 font-semibold text-blue-600 border-b-2 border-blue-600 text-sm focus:outline-none transition";
+                btnRankings.className = "py-2.5 px-1 font-semibold text-gray-500 hover:text-gray-700 text-sm focus:outline-none transition";
+                contentRows.classList.remove('hidden');
+                contentRankings.classList.add('hidden');
+            } else {
+                btnRankings.className = "py-2.5 px-1 font-semibold text-blue-600 border-b-2 border-blue-600 text-sm focus:outline-none transition";
+                btnRows.className = "py-2.5 px-1 font-semibold text-gray-500 hover:text-gray-700 text-sm focus:outline-none transition";
+                contentRankings.classList.remove('hidden');
+                contentRows.classList.add('hidden');
+            }
+        }
+    </script>
+</body>
+</html>
