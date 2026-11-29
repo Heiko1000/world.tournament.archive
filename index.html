@@ -109,7 +109,6 @@
         let loadedTournamentsData = [];
         let currentTournament = null;
 
-        // Beim Start: JSON über Google Apps Script Web-App laden
         window.addEventListener('DOMContentLoaded', function() {
             if (typeof ArchiveEvaluator === 'undefined') {
                 console.error("Fehler: archiveEvaluator.js wurde nicht geladen.");
@@ -289,32 +288,32 @@
                 return;
             }
 
-            // Gesamtwertung (Rang-basiert) mit dynamischer Spaltenstruktur für alle Disziplinen
+            // Gesamtwertung (Rang-basiert) mit fixiertem Header & kompakten, schlanken Spalten
             const overallResult = ArchiveEvaluator.evaluateDiscipline(t, "gesamt", "rank");
             
             if (!overallResult.error && overallResult.rankings) {
                 let headerHtml = '';
                 overallResult.customHeaders.forEach(h => {
-                    headerHtml += `<th class="px-3 py-3 text-xs font-medium text-gray-500 uppercase tracking-wider bg-gray-50 text-center border-b">${h}</th>`;
+                    headerHtml += `<th class="px-2 py-2 text-[11px] font-semibold text-gray-600 uppercase tracking-wider bg-gray-200 text-center border-b border-r border-gray-300 whitespace-nowrap">${h}</th>`;
                 });
 
                 let overallRowsHtml = '';
                 overallResult.rankings.forEach((res) => {
                     let rowHtml = `
-                        <tr class="hover:bg-blue-50/50 text-sm border-b border-gray-100">
-                            <td class="px-3 py-2 font-bold text-gray-700 text-center">${res.overallRank}</td>
-                            <td class="px-3 py-2 text-gray-600 font-mono text-center">${res.startNum || '-'}</td>
-                            <td class="px-3 py-2 font-semibold text-gray-900">${res.name}</td>
-                            <td class="px-3 py-2 font-mono font-bold text-blue-600 text-center bg-blue-50/30">${res.totalPoints}</td>
+                        <tr class="hover:bg-blue-50/50 text-xs border-b border-gray-200">
+                            <td class="px-2 py-1.5 font-bold text-gray-800 text-center border-r border-gray-200">${res.overallRank}</td>
+                            <td class="px-2 py-1.5 text-gray-600 font-mono text-center border-r border-gray-200">${res.startNum || '-'}</td>
+                            <td class="px-2.5 py-1.5 font-semibold text-gray-900 whitespace-nowrap border-r border-gray-200">${res.name}</td>
+                            <td class="px-2 py-1.5 font-mono font-bold text-blue-700 text-center bg-blue-50/60 border-r border-gray-300">${res.totalPoints}</td>
                     `;
 
                     if (overallResult.systemMode === "rank") {
                         overallResult.disciplineHeaders.forEach(disc => {
                             const discData = res.disciplineRanksMap[disc.name] || { result: '-', rank: '-', points: '-' };
                             rowHtml += `
-                                <td class="px-3 py-2 font-mono text-gray-700 text-center border-l border-gray-100">${discData.result}</td>
-                                <td class="px-3 py-2 font-mono text-gray-500 text-center">${discData.rank}</td>
-                                <td class="px-3 py-2 font-mono font-medium text-gray-900 text-center bg-gray-50/50">${discData.points}</td>
+                                <td class="px-2 py-1.5 font-mono text-gray-700 text-center border-r border-gray-100 whitespace-nowrap">${discData.result}</td>
+                                <td class="px-2 py-1.5 font-mono text-gray-500 text-center border-r border-gray-100">${discData.rank}</td>
+                                <td class="px-2 py-1.5 font-mono font-medium text-gray-900 text-center bg-gray-50/80 border-r border-gray-300">${discData.points}</td>
                             `;
                         });
                     }
@@ -323,16 +322,17 @@
                 });
 
                 const overallDiv = document.createElement('div');
-                overallDiv.className = 'bg-white border-2 border-blue-500 rounded-lg overflow-hidden shadow-md mb-6';
+                overallDiv.className = 'bg-white border border-gray-300 rounded-lg shadow-sm mb-6';
                 overallDiv.innerHTML = `
-                    <div class="bg-blue-600 text-white px-4 py-3 flex justify-between items-center">
-                        <h4 class="font-bold text-base">🏆 ${overallResult.disciplineKey} (Mittelwert bei Ties)</h4>
-                        <span class="text-xs bg-blue-700 px-2 py-1 rounded">archiveEvaluator.js</span>
+                    <div class="bg-slate-800 text-white px-4 py-3 flex justify-between items-center rounded-t-lg">
+                        <h4 class="font-bold text-sm">🏆 ${overallResult.disciplineKey} (Mittelwert bei Ties)</h4>
+                        <span class="text-[11px] bg-slate-700 text-gray-300 px-2 py-0.5 rounded">Kompakt-Ansicht</span>
                     </div>
-                    <div class="overflow-x-auto">
-                        <table class="min-w-full divide-y divide-gray-200 text-left">
-                            <thead><tr>${headerHtml}</tr></thead>
-                            <tbody class="divide-y divide-gray-100">${overallRowsHtml}</tbody>
+                    <!-- Scrollbarer Container mit fixiertem Header (sticky top-0) und max. Höhe -->
+                    <div class="overflow-x-auto max-h-[550px] overflow-y-auto">
+                        <table class="min-w-full border-collapse text-left">
+                            <thead class="sticky top-0 z-10 bg-gray-200 shadow-sm"><tr>${headerHtml}</tr></thead>
+                            <tbody class="divide-y divide-gray-200 bg-white">${overallRowsHtml}</tbody>
                         </table>
                     </div>
                 `;
@@ -350,22 +350,29 @@
                 let rowsHtml = '';
                 discResult.rankings.forEach((p) => {
                     rowsHtml += `
-                        <tr class="hover:bg-gray-50 text-sm">
-                            <td class="px-4 py-2 font-semibold text-gray-500 w-16">${p.rank}</td>
-                            <td class="px-4 py-2 text-gray-800">${p.name}</td>
-                            <td class="px-4 py-2 font-mono text-right font-medium text-blue-600">${p.result !== undefined ? p.result : '-'}</td>
+                        <tr class="hover:bg-gray-50 text-xs border-b border-gray-100">
+                            <td class="px-3 py-1.5 font-semibold text-gray-500 w-16 text-center border-r border-gray-200">${p.rank}</td>
+                            <td class="px-3 py-1.5 text-gray-800 whitespace-nowrap border-r border-gray-200">${p.name}</td>
+                            <td class="px-3 py-1.5 font-mono text-right font-medium text-blue-600">${p.result !== undefined ? p.result : '-'}</td>
                         </tr>
                     `;
                 });
 
                 const discDiv = document.createElement('div');
-                discDiv.className = 'bg-white border border-gray-200 rounded-lg overflow-hidden shadow-sm';
+                discDiv.className = 'bg-white border border-gray-200 rounded-lg overflow-hidden shadow-sm max-w-2xl';
                 discDiv.innerHTML = `
-                    <div class="bg-gray-50 px-4 py-3 border-b border-gray-200 flex justify-between items-center">
-                        <h4 class="font-bold text-gray-700 text-sm">🎯 Disziplin: ${discResult.disciplineKey}</h4>
+                    <div class="bg-gray-100 px-4 py-2.5 border-b border-gray-200 flex justify-between items-center">
+                        <h4 class="font-bold text-gray-700 text-xs uppercase tracking-wider">🎯 Disziplin: ${discResult.disciplineKey}</h4>
                     </div>
-                    <div class="overflow-x-auto max-h-60">
-                        <table class="min-w-full divide-y divide-gray-100">
+                    <div class="overflow-x-auto max-h-60 overflow-y-auto">
+                        <table class="min-w-full divide-y divide-gray-100 text-left">
+                            <thead class="sticky top-0 bg-gray-50">
+                               <tr>
+                                   <th class="px-3 py-2 text-[11px] font-semibold text-gray-500 w-16 text-center border-r border-gray-200">Rang</th>
+                                   <th class="px-3 py-2 text-[11px] font-semibold text-gray-500 border-r border-gray-200">Name</th>
+                                   <th class="px-3 py-2 text-[11px] font-semibold text-gray-500 text-right">Ergebnis</th>
+                               </tr>
+                            </thead>
                             <tbody class="divide-y divide-gray-100">${rowsHtml}</tbody>
                         </table>
                     </div>
