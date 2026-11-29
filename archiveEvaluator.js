@@ -1,17 +1,117 @@
 /**
  * archiveEvaluator.js
- * Nutzt zentral die DisciplineConfig für fehlerfreie Namenserkennung & Benchmarks.
+ * Inklusive integrierter Disziplin-Konfiguration (Mapping & Benchmarks) 
+ * sowie Nationalität, Geschlecht und offiziellem RSS-Modus.
  */
+
+/**
+ * Interne Konfiguration für Disziplinen, Aliases und offizielle RSS-Regeln
+ */
+var DisciplineConfig = {
+  definitions: {
+    "fast_catch": {
+      names: ["fast catch", "fast-catch", "fastcatch", "fc"],
+      isMinBest: true,
+      benchmarkVal: 15, // MIN = 15s
+      maxPoints: null   // Mehr als 1000P möglich
+    },
+    "mta": {
+      names: ["mta", "mta 100", "mta100", "mta-unlimited", "mta unl", "mta-unl.", "maximum time aloft"],
+      isMinBest: false,
+      benchmarkVal: 50, // MAX = 50s
+      maxPoints: 1000   // Gedeckelt bei 1000P
+    },
+    "endurance": {
+      names: ["endurance", "end", "dauerfang"],
+      isMinBest: false,
+      benchmarkVal: 80, // MAX = 80 Fänge
+      maxPoints: null   // Mehr als 1000P möglich
+    },
+    "tapir": {
+      names: ["tapir terror", "tapir", "running"],
+      isMinBest: false,
+      benchmarkVal: 90, // MAX = 90
+      maxPoints: null   // Mehr als 1000P möglich
+    },
+    "aussie_40": {
+      names: ["aussie-round-40", "aussie40", "aussie round 40", "aussie-40"],
+      isMinBest: false,
+      benchmarkVal: 90, // MAX = 90
+      maxPoints: 1000
+    },
+    "aussie_30": {
+      names: ["aussie-round-30", "aussie30", "aussie round 30", "aussie-30"],
+      isMinBest: false,
+      benchmarkVal: 80, // MAX = 80
+      maxPoints: 1000
+    },
+    "aussie_standard": {
+      names: ["aussie-round 50", "aussie 50", "aussie-round50", "aussie50", "aussie-round", "aussie round", "aussie"],
+      isMinBest: false,
+      benchmarkVal: 100, // MAX = 100
+      maxPoints: 1000
+    },
+    "trick_catch_50": {
+      names: ["trick-catch 50", "trickcatch 50", "trick-ctach 50", "trickcatch50", "trick-catch 50p"],
+      isMinBest: false,
+      benchmarkVal: 50, // MAX = 50
+      maxPoints: 1000
+    },
+    "trick_catch_100": {
+      names: ["trick-catch", "trickcatch", "trick catch", "trick-doubling", "trick doubling", "trickdoubling", "doubling"],
+      isMinBest: false,
+      benchmarkVal: 100, // MAX = 100
+      maxPoints: 1000
+    },
+    "accuracy_50": {
+      names: ["accuracy 50", "accuracy50", "acc 50", "genauigkeit 50"],
+      isMinBest: false,
+      benchmarkVal: 50, // MAX = 50
+      maxPoints: 1000
+    },
+    "accuracy_100": {
+      names: ["accuracy", "acc-100", "accuracy100", "accuracy 100", "acc", "genauigkeit"],
+      isMinBest: false,
+      benchmarkVal: 100, // MAX = 100
+      maxPoints: 1000
+    }
+  },
+
+  getConfigForDiscipline: function(headerName) {
+    var clean = (headerName || "").trim().toLowerCase().replace(/\s+/g, " ");
+
+    for (var key in this.definitions) {
+      if (this.definitions.hasOwnProperty(key)) {
+        var def = this.definitions[key];
+        for (var i = 0; i < def.names.length; i++) {
+          if (clean === def.names[i] || clean.includes(def.names[i])) {
+            return def;
+          }
+        }
+      }
+    }
+
+    // Fallback für sonstige/unbekannte Disziplinen
+    return {
+      isMinBest: clean.includes("fast") || clean.includes("fc"),
+      benchmarkVal: 100,
+      maxPoints: null
+    };
+  }
+};
 
 var ArchiveEvaluator = {
 
+  /**
+   * Zentraler Einstiegspunkt für die Auswertung.
+   */
   evaluateDiscipline: function(tournament, disciplineQuery, systemMode) {
     if (!tournament || !tournament.headers || !tournament.rows) {
       return { error: "Ungültige Turnierdaten" };
     }
 
     var cleanQuery = (disciplineQuery || "").trim().toLowerCase();
-    systemMode = systemMode || "rank";
+    systemMode = systemMode || "rank"; // Standard: Rang-basiert
     
     if (cleanQuery === "gesamt" || cleanQuery === "overall") {
       return this.evaluateOverall(tournament, systemMode);
@@ -36,6 +136,9 @@ var ArchiveEvaluator = {
     return this.evaluateSingleDisciplineCol(tournament, colIndex, matchedHeaderName);
   },
 
+  /**
+   * Hilfsfunktion für Einzeldisziplin
+   */
   evaluateSingleDisciplineCol: function(tournament, colIndex, headerName) {
     var scoringType = "points_descending";
     var lowerHeader = headerName.toLowerCase();
@@ -154,6 +257,9 @@ var ArchiveEvaluator = {
     };
   },
 
+  /**
+   * Gesamtwertung (Overall)
+   */
   evaluateOverall: function(tournament, systemMode) {
     systemMode = systemMode || "rank";
 
@@ -174,8 +280,8 @@ var ArchiveEvaluator = {
     tournament.rows.forEach(function(row) {
       var startNum = (row[0] || "").trim();
       var name = (row[1] || "").trim();
-      var nat = (row[2] || "").trim();   
-      var gender = (row[3] || "").trim(); 
+      var nat = (row[2] || "").trim();   // Spalte für Nationalität
+      var gender = (row[3] || "").trim(); // Spalte für Geschlecht
 
       if (!name || name === "") return;
 
@@ -352,9 +458,8 @@ var ArchiveEvaluator = {
       };
 
     } else {
-      // --- RSS (Relative Scoring System via DisciplineConfig) ---
+      // --- RSS (Relative Scoring System mit integrierter DisciplineConfig) ---
       disciplineHeaders.forEach(function(disc) {
-        // Zentrale Konfiguration über die Mapping-Datei abrufen
         var config = DisciplineConfig.getConfigForDiscipline(disc.name);
 
         tournament.rows.forEach(function(row) {
@@ -379,7 +484,7 @@ var ArchiveEvaluator = {
             } else {
               rssPoints = 500 * Math.log10(1 + 99 * (score / config.benchmarkVal));
               
-              // Obergrenze / Deckelung beachten (z.B. MTA bei 1000P)
+              // Obergrenze / Deckelung beachten (z.B. MTA max 1000P)
               if (config.maxPoints && rssPoints > config.maxPoints) {
                 rssPoints = config.maxPoints;
               }
