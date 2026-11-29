@@ -1,7 +1,6 @@
 /**
  * archiveEvaluator.js
- * Korrigierte Version: Auch NP- und DQ-Teilnehmer bilden bei der Disziplin-Wertung 
- * in der Gesamtwertung eine Tie-Gruppe und erhalten den korrekten Mittelwert.
+ * Inklusive Nationalität & Geschlecht in der Overall-Rang-Ansicht.
  */
 
 var ArchiveEvaluator = {
@@ -70,7 +69,7 @@ var ArchiveEvaluator = {
         startNum: startNum,
         name: name,
         rawValue: rawValue,
-        status: status.type, // "valid", "zero_catch", "np", "dq"
+        status: status.type,
         parsedVal: status.val,
         catches: status.catches,
         effectiveScore: status.effectiveScore
@@ -142,7 +141,6 @@ var ArchiveEvaluator = {
         }
       }
 
-      // Mittelwertbildung für alle Gruppen (inklusive NP / DQ)
       var sumRanks = 0;
       for (var t = 0; t < tieGroup.length; t++) {
         sumRanks += (i + 1 + t);
@@ -192,11 +190,16 @@ var ArchiveEvaluator = {
     tournament.rows.forEach(function(row) {
       var startNum = (row[0] || "").trim();
       var name = (row[1] || "").trim();
+      var nat = (row[2] || "").trim();   // Spalte für Nationalität
+      var gender = (row[3] || "").trim(); // Spalte für Geschlecht
+
       if (!name || name === "") return;
 
       competitorsMap[name] = {
         startNum: startNum,
         name: name,
+        nat: nat,
+        gender: gender,
         originalRow: row,
         sumScore: 0,
         disciplineDetails: {}
@@ -233,7 +236,6 @@ var ArchiveEvaluator = {
           });
         });
 
-        // Sortierung: Valid -> Zero Catch -> NP -> DQ (jeweils A-Z bei Gleichstand)
         participants.sort(function(a, b) {
           if (a.status !== b.status) {
             if (a.status === "valid") return -1;
@@ -262,7 +264,6 @@ var ArchiveEvaluator = {
         var i = 0;
         var disciplineMap = {};
 
-        // Einheitliche Schleife zur Rangen- und Mittelwertbildung (gilt exakt gleich für Valid, Zero Catch und NP/DQ-Blöcke)
         while (i < participants.length) {
           var curr = participants[i];
 
@@ -291,7 +292,6 @@ var ArchiveEvaluator = {
             }
           }
 
-          // Arithmetischer Mittelwert über alle Teilnehmer in dieser Gruppe (egal ob Top-Platziert oder NP-Block)
           var sumRanks = 0;
           for (var t = 0; t < tieGroup.length; t++) {
             sumRanks += (i + 1 + t);
@@ -345,13 +345,15 @@ var ArchiveEvaluator = {
           overallRank: currentRank,
           startNum: curr.startNum,
           name: curr.name,
+          nat: curr.nat,
+          gender: curr.gender,
           originalRow: curr.originalRow,
           totalPoints: Math.round(curr.sumScore * 100) / 100,
           disciplineRanksMap: curr.disciplineDetails
         });
       }
 
-      var customHeaders = ["Rank", tournament.headers[0] || "Start-Nbr.", tournament.headers[1] || "Participants", "Total"];
+      var customHeaders = ["Rank", tournament.headers[0] || "Start-Nbr.", tournament.headers[1] || "Participants", "Nat", "Gender", "Total"];
       disciplineHeaders.forEach(function(disc) {
         customHeaders.push(disc.name);
       });
@@ -427,13 +429,15 @@ var ArchiveEvaluator = {
           overallRank: currentRankRss,
           startNum: currRss.startNum,
           name: currRss.name,
+          nat: currRss.nat,
+          gender: currRss.gender,
           originalRow: currRss.originalRow,
           totalPoints: Math.round(currRss.sumScore * 10) / 10,
           disciplineRanksMap: currRss.disciplineDetails
         });
       }
 
-      var customHeadersRss = ["Rank", tournament.headers[0] || "Start-Nbr.", tournament.headers[1] || "Participants", "Total"];
+      var customHeadersRss = ["Rank", tournament.headers[0] || "Start-Nbr.", tournament.headers[1] || "Participants", "Nat", "Gender", "Total"];
       disciplineHeaders.forEach(function(disc) {
         customHeadersRss.push(disc.name);
       });
