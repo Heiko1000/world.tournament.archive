@@ -6,7 +6,7 @@
     <title>Boomerang Tournament Archive & Evaluator</title>
     <!-- Tailwind CSS -->
     <script src="https://cdn.tailwindcss.com"></script>
-    <!-- Externe Auswertungs-Logik wird direkt sauber über den Server geladen -->
+    <!-- Externe Auswertungs-Logik -->
     <script src="archiveEvaluator.js"></script>
     <style>
         .tree-children { display: none; margin-left: 1rem; }
@@ -22,11 +22,7 @@
             <h1 class="text-lg font-bold tracking-wide">Boomerang Tournament Archive & Evaluator</h1>
         </div>
         <div class="flex items-center space-x-3">
-            <label class="bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded text-sm cursor-pointer shadow transition font-medium flex items-center space-x-2">
-                <span>📁 JSON-Datei wählen (`archive_all.json`)</span>
-                <input type="file" id="jsonFileInput" accept=".json" class="hidden">
-            </label>
-            <span id="fileStatus" class="text-xs text-gray-400 italic">Keine Datei geladen</span>
+            <span id="fileStatus" class="text-xs text-gray-300 italic bg-slate-700 px-3 py-1.5 rounded border border-slate-600">Verbinde mit Google Drive...</span>
         </div>
     </header>
 
@@ -41,8 +37,8 @@
             </div>
             <div id="treeContainer" class="text-sm space-y-1">
                 <div class="p-4 bg-blue-50 border border-blue-100 rounded-lg text-blue-800 text-xs leading-relaxed">
-                    <p class="font-semibold mb-1">Live-Modus:</p>
-                    Wähle oben deine <code class="bg-blue-100 px-1 py-0.5 rounded font-mono">archive_all.json</code> aus. Die Logik (<code class="bg-blue-100 px-1 py-0.5 rounded font-mono">archiveEvaluator.js</code>) ist direkt aktiv.
+                    <p class="font-semibold mb-1">Google Drive Live-Modus:</p>
+                    Die Turnierdatenbank wird beim Start direkt von Google Drive geladen.
                 </div>
             </div>
         </aside>
@@ -51,8 +47,8 @@
         <main class="flex-1 flex flex-col overflow-y-auto p-8 bg-gray-50">
             <div id="welcomeScreen" class="flex flex-col items-center justify-center h-full text-center text-gray-500 max-w-md mx-auto">
                 <div class="w-16 h-16 bg-blue-50 text-blue-600 rounded-full flex items-center justify-center text-2xl mb-4 shadow-sm">🪃</div>
-                <h3 class="text-lg font-bold text-gray-700 mb-1">Kein Turnier ausgewählt</h3>
-                <p class="text-sm text-gray-500">Lade deine JSON-Datenbank und klicke links im Baum auf ein Turnier, um die Rohtabellen und automatischen Wertungen anzuzeigen.</p>
+                <h3 class="text-lg font-bold text-gray-700 mb-1">Daten werden geladen...</h3>
+                <p class="text-sm text-gray-500">Bitte einen Moment Geduld, während die JSON-Datei von Google Drive abgerufen wird.</p>
             </div>
 
             <div id="tournamentView" class="hidden space-y-6 max-w-7xl mx-auto w-full">
@@ -108,40 +104,66 @@
         </main>
     </div>
 
-    <!-- JavaScript Logik & Steuerung -->
+    <!-- JavaScript Logik & Google Drive Automatik -->
     <script>
         let loadedTournamentsData = [];
         let currentTournament = null;
 
-        // Prüfen, ob der externe Evaluator geladen wurde
+        // Beim Start: JSON direkt von Google Drive laden
         window.addEventListener('DOMContentLoaded', function() {
             if (typeof ArchiveEvaluator === 'undefined') {
                 console.error("Fehler: archiveEvaluator.js wurde nicht geladen.");
-            } else {
-                console.log("ArchiveEvaluator erfolgreich initialisiert.");
             }
-        });
 
-        document.getElementById('jsonFileInput').addEventListener('change', function(event) {
-            const file = event.target.files[0];
-            if (!file) return;
+            const fileId = '1bUGcVmRZX_FvH79HNQR4IwFuq5MqMIHr';
+            // Google Drive Direkt-Download-Link
+            const jsonUrl = `https://drive.google.com/uc?export=download&id=${fileId}`;
 
-            const reader = new FileReader();
-            reader.onload = function(e) {
-                try {
-                    const parsed = JSON.parse(e.target.result);
+            fetch(jsonUrl)
+                .then(response => {
+                    if (!response.ok) throw new Error("Netzwerkfehler beim Abrufen von Google Drive");
+                    return response.json();
+                })
+                .then(parsed => {
                     loadedTournamentsData = Array.isArray(parsed) ? parsed : (parsed.tournaments || []);
                     
-                    document.getElementById('fileStatus').textContent = `${file.name} (${loadedTournamentsData.length} Turniere)`;
-                    document.getElementById('fileStatus').className = "text-xs text-emerald-600 font-semibold";
+                    document.getElementById('fileStatus').textContent = `Google Drive Live (${loadedTournamentsData.length} Turniere)`;
+                    document.getElementById('fileStatus').className = "text-xs text-emerald-400 font-semibold bg-slate-700 px-3 py-1.5 rounded border border-slate-600";
                     document.getElementById('treeStats').textContent = `${loadedTournamentsData.length} Turniere`;
                     
                     buildTree(loadedTournamentsData);
-                } catch (err) {
-                    alert('Fehler beim Parsen der JSON-Datei: ' + err.message);
-                }
-            };
-            reader.readAsText(file);
+                })
+                .catch(err => {
+                    console.error(err);
+                    document.getElementById('fileStatus').textContent = "Verbindungsfehler zu Drive";
+                    document.getElementById('fileStatus').className = "text-xs text-red-400 font-semibold bg-slate-700 px-3 py-1.5 rounded border border-slate-600";
+                    
+                    document.getElementById('treeContainer').innerHTML = `
+                        <div class="p-4 bg-amber-50 border border-amber-200 rounded-lg text-amber-800 text-xs space-y-2">
+                            <p class="font-semibold">CORS / Zugriffshinweis:</p>
+                            <p>Google Drive blockiert direkte Browserabfragen manchmal. Falls die Live-Verbindung fehlschlägt, kannst du die Datei alternativ lokal hochladen:</p>
+                            <label class="block bg-blue-600 hover:bg-blue-700 text-white text-center py-2 px-3 rounded cursor-pointer font-medium">
+                                JSON-Datei manuell wählen
+                                <input type="file" id="jsonFileInput" accept=".json" class="hidden">
+                            </label>
+                        </div>
+                    `;
+
+                    // Event-Listener für den Fallback-Upload aktivieren falls gewünscht
+                    document.body.addEventListener('change', function(e) {
+                        if (e.target && e.target.id === 'jsonFileInput') {
+                            const file = e.target.files[0];
+                            if (!file) return;
+                            const reader = new FileReader();
+                            reader.onload = function(e2) {
+                                const parsed = JSON.parse(e2.target.result);
+                                loadedTournamentsData = Array.isArray(parsed) ? parsed : (parsed.tournaments || []);
+                                buildTree(loadedTournamentsData);
+                            };
+                            reader.readAsText(file);
+                        }
+                    });
+                });
         });
 
         function buildTree(tournaments) {
@@ -261,7 +283,6 @@
             renderEvaluations(t);
         }
 
-        // Auswertung über den extern eingebundenen ArchiveEvaluator
         function renderEvaluations(t) {
             const container = document.getElementById('rankingsContainer');
             container.innerHTML = '';
@@ -271,7 +292,7 @@
                 return;
             }
 
-            // 1. Gesamtwertung
+            // Gesamtwertung
             const overallResult = ArchiveEvaluator.evaluateDiscipline(t, "gesamt", "rank");
             
             if (!overallResult.error && overallResult.rankings) {
@@ -302,7 +323,7 @@
                 container.appendChild(overallDiv);
             }
 
-            // 2. Einzeldisziplinen ab Spalte 5 (Index >= 4)
+            // Einzeldisziplinen
             for (let i = 4; i < t.headers.length; i++) {
                 const headerName = t.headers[i];
                 if (!headerName || headerName.trim() === "") continue;
