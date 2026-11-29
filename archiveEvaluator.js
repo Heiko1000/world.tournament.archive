@@ -418,4 +418,4 @@ function parseStatus(rawVal, disciplineName) {
     effectiveScore: effectiveScore 
   };
 }
-```[cite: 2]
+window.ArchiveEvaluator = ArchiveEvaluator;
