@@ -1,6 +1,7 @@
 /**
  * archiveEvaluator.js
- * Korrigierte Version: NP-Ränge starten direkt nach den gewerteten Teilnehmern, Tie-Breaker von A bis Z.
+ * Korrigierte Version: Auch NP- und DQ-Teilnehmer bilden bei der Disziplin-Wertung 
+ * in der Gesamtwertung eine Tie-Gruppe und erhalten den korrekten Mittelwert.
  */
 
 var ArchiveEvaluator = {
@@ -76,7 +77,6 @@ var ArchiveEvaluator = {
       });
     });
 
-    // Sortierung: 1. Valid, 2. Zero Catch, 3. NP, 4. DQ
     participants.sort(function(a, b) {
       if (a.status !== b.status) {
         if (a.status === "valid") return -1;
@@ -88,19 +88,19 @@ var ArchiveEvaluator = {
       }
 
       if (a.status === "dq" || a.status === "np") {
-        return a.name.localeCompare(b.name); // Alphabetisch A-Z bei NP/DQ
+        return a.name.localeCompare(b.name);
       }
       if (a.status === "zero_catch") {
-        return a.name.localeCompare(b.name); // Alphabetisch A-Z bei 0 Fängen
+        return a.name.localeCompare(b.name);
       }
 
       if (scoringType === "fast_catch" || scoringType === "time_ascending") {
         if (a.effectiveScore !== b.effectiveScore) return a.effectiveScore - b.effectiveScore;
         if (b.catches !== a.catches) return b.catches - a.catches;
-        return a.name.localeCompare(b.name); // Tie-Breaker A-Z
+        return a.name.localeCompare(b.name);
       } else {
         if (b.effectiveScore !== a.effectiveScore) return b.effectiveScore - a.effectiveScore;
-        return a.name.localeCompare(b.name); // Tie-Breaker A-Z
+        return a.name.localeCompare(b.name);
       }
     });
 
@@ -108,7 +108,6 @@ var ArchiveEvaluator = {
     var i = 0;
     var validAndZeroCount = 0;
 
-    // Zuerst zählen, wie viele echte gewertete / angetretene Teilnehmer es gibt
     for (var idx = 0; idx < participants.length; idx++) {
       if (participants[idx].status === "valid" || participants[idx].status === "zero_catch") {
         validAndZeroCount++;
@@ -118,27 +117,23 @@ var ArchiveEvaluator = {
     while (i < participants.length) {
       var curr = participants[i];
 
-      if (curr.status === "np" || curr.status === "dq") {
-        // NP bekommt den Platz direkt nach allen gewerteten Teilnehmern, DQ noch einen dahinter
-        var assignedRankVal = (curr.status === "np" ? validAndZeroCount + 1 : validAndZeroCount + 2);
-        rankedParticipants.push({
-          rank: assignedRankVal,
-          name: curr.name,
-          result: curr.rawValue,
-          rankPoints: assignedRankVal
-        });
-        i++;
-        continue;
-      }
-
       var tieGroup = [curr];
       var j = i + 1;
       while (j < participants.length) {
         var next = participants[j];
-        var isTie = (next.status === curr.status && next.effectiveScore === curr.effectiveScore);
-        if (scoringType === "fast_catch") {
-          isTie = isTie && (next.catches === curr.catches);
+        var isTie = false;
+        
+        if (curr.status === "np" && next.status === "np") {
+          isTie = true;
+        } else if (curr.status === "dq" && next.status === "dq") {
+          isTie = true;
+        } else {
+          isTie = (next.status === curr.status && next.effectiveScore === curr.effectiveScore);
+          if (scoringType === "fast_catch") {
+            isTie = isTie && (next.catches === curr.catches);
+          }
         }
+
         if (isTie) {
           tieGroup.push(next);
           j++;
@@ -147,6 +142,12 @@ var ArchiveEvaluator = {
         }
       }
 
+      // Mittelwertbildung für alle Gruppen (inklusive NP / DQ)
+      var sumRanks = 0;
+      for (var t = 0; t < tieGroup.length; t++) {
+        sumRanks += (i + 1 + t);
+      }
+      var avgRank = sumRanks / tieGroup.length;
       var assignedRank = i + 1;
 
       for (var t = 0; t < tieGroup.length; t++) {
@@ -154,7 +155,7 @@ var ArchiveEvaluator = {
           rank: assignedRank,
           name: tieGroup[t].name,
           result: tieGroup[t].rawValue,
-          rankPoints: assignedRank
+          rankPoints: Math.round(avgRank * 100) / 100
         });
       }
 
@@ -232,6 +233,7 @@ var ArchiveEvaluator = {
           });
         });
 
+        // Sortierung: Valid -> Zero Catch -> NP -> DQ (jeweils A-Z bei Gleichstand)
         participants.sort(function(a, b) {
           if (a.status !== b.status) {
             if (a.status === "valid") return -1;
@@ -257,34 +259,30 @@ var ArchiveEvaluator = {
           }
         });
 
-        var validAndZeroCount = 0;
-        for (var idx = 0; idx < participants.length; idx++) {
-          if (participants[idx].status === "valid" || participants[idx].status === "zero_catch") {
-            validAndZeroCount++;
-          }
-        }
-
         var i = 0;
         var disciplineMap = {};
 
+        // Einheitliche Schleife zur Rangen- und Mittelwertbildung (gilt exakt gleich für Valid, Zero Catch und NP/DQ-Blöcke)
         while (i < participants.length) {
           var curr = participants[i];
-
-          if (curr.status === "np" || curr.status === "dq") {
-            var penaltyRank = (curr.status === "np" ? validAndZeroCount + 1 : validAndZeroCount + 2);
-            disciplineMap[curr.name] = { result: curr.rawValue, rank: penaltyRank, points: penaltyRank };
-            i++;
-            continue;
-          }
 
           var tieGroup = [curr];
           var j = i + 1;
           while (j < participants.length) {
             var next = participants[j];
-            var isTie = (next.status === curr.status && next.effectiveScore === curr.effectiveScore);
-            if (scoringType === "fast_catch") {
-              isTie = isTie && (next.catches === curr.catches);
+            var isTie = false;
+
+            if (curr.status === "np" && next.status === "np") {
+              isTie = true;
+            } else if (curr.status === "dq" && next.status === "dq") {
+              isTie = true;
+            } else {
+              isTie = (next.status === curr.status && next.effectiveScore === curr.effectiveScore);
+              if (scoringType === "fast_catch") {
+                isTie = isTie && (next.catches === curr.catches);
+              }
             }
+
             if (isTie) {
               tieGroup.push(next);
               j++;
@@ -293,16 +291,18 @@ var ArchiveEvaluator = {
             }
           }
 
+          // Arithmetischer Mittelwert über alle Teilnehmer in dieser Gruppe (egal ob Top-Platziert oder NP-Block)
           var sumRanks = 0;
           for (var t = 0; t < tieGroup.length; t++) {
             sumRanks += (i + 1 + t);
           }
           var avgRank = sumRanks / tieGroup.length;
+          var assignedRank = i + 1;
 
           for (var t = 0; t < tieGroup.length; t++) {
             disciplineMap[tieGroup[t].name] = {
               result: tieGroup[t].rawValue,
-              rank: i + 1, 
+              rank: assignedRank, 
               points: Math.round(avgRank * 100) / 100 
             };
           }
@@ -314,7 +314,7 @@ var ArchiveEvaluator = {
           var name = (row[1] || "").trim();
           if (!name || !competitorsMap[name]) return;
 
-          var discData = disciplineMap[name] || { result: "-", rank: validAndZeroCount + 1, points: validAndZeroCount + 1 };
+          var discData = disciplineMap[name] || { result: "-", rank: participants.length, points: participants.length };
           competitorsMap[name].disciplineDetails[disc.name] = discData;
           competitorsMap[name].sumScore += discData.points;
         });
@@ -327,7 +327,6 @@ var ArchiveEvaluator = {
         }
       }
 
-      // Globale Sortierung: Aufsteigend nach Punkten, bei Gleichstand A-Z nach Name
       overallList.sort(function(a, b) {
         if (a.sumScore !== b.sumScore) {
           return a.sumScore - b.sumScore;
