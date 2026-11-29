@@ -291,13 +291,13 @@
             const overallResult = ArchiveEvaluator.evaluateDiscipline(t, "gesamt", "rank");
             
             if (!overallResult.error && overallResult.rankings) {
-                // Zweireihiger Header mit minimierten Spaltenbreiten
+                // Header mit NA und CA angepasst
                 let row1 = `
                     <th rowspan="2" class="px-1.5 py-1.5 text-[11px] font-semibold text-gray-700 uppercase tracking-wider bg-gray-300 text-center border-b border-r border-gray-300 whitespace-nowrap">Rank</th>
                     <th rowspan="2" class="px-1.5 py-1.5 text-[11px] font-semibold text-gray-700 uppercase tracking-wider bg-gray-300 text-center border-b border-r border-gray-300 whitespace-nowrap">Start-Nbr.</th>
                     <th rowspan="2" class="px-2.5 py-1.5 text-[11px] font-semibold text-gray-700 uppercase tracking-wider bg-gray-300 text-left border-b border-r border-gray-300 whitespace-nowrap">Participants</th>
-                    <th rowspan="2" class="px-1.5 py-1.5 text-[11px] font-semibold text-gray-700 uppercase tracking-wider bg-gray-300 text-center border-b border-r border-gray-300 whitespace-nowrap">Nat</th>
-                    <th rowspan="2" class="px-1.5 py-1.5 text-[11px] font-semibold text-gray-700 uppercase tracking-wider bg-gray-300 text-center border-b border-r border-gray-300 whitespace-nowrap">Gender</th>
+                    <th rowspan="2" class="px-1.5 py-1.5 text-[11px] font-semibold text-gray-700 uppercase tracking-wider bg-gray-300 text-center border-b border-r border-gray-300 whitespace-nowrap">NA</th>
+                    <th rowspan="2" class="px-1.5 py-1.5 text-[11px] font-semibold text-gray-700 uppercase tracking-wider bg-gray-300 text-center border-b border-r border-gray-300 whitespace-nowrap">CA</th>
                     <th rowspan="2" class="px-2 py-1.5 text-[11px] font-semibold text-gray-700 uppercase tracking-wider bg-blue-200 text-center border-b border-r border-gray-300 whitespace-nowrap">Total</th>
                 `;
                 
