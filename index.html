@@ -6,6 +6,8 @@
     <title>Boomerang Tournament Archive & Evaluator</title>
     <!-- Tailwind CSS -->
     <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Externe Auswertungs-Logik wird direkt sauber über den Server geladen -->
+    <script src="archiveEvaluator.js"></script>
     <style>
         .tree-children { display: none; margin-left: 1rem; }
         .tree-children.open { display: block; }
@@ -13,30 +15,18 @@
 </head>
 <body class="bg-gray-100 text-gray-900 font-sans h-screen flex flex-col overflow-hidden">
 
-    <!-- Header mit separaten Buttons für JS-Evaluator und JSON -->
+    <!-- Header -->
     <header class="bg-slate-800 text-white shadow px-6 py-4 flex justify-between items-center z-10">
         <div class="flex items-center space-x-3">
             <span class="text-2xl">🪃</span>
             <h1 class="text-lg font-bold tracking-wide">Boomerang Tournament Archive & Evaluator</h1>
         </div>
-        <div class="flex items-center space-x-4">
-            <!-- 1. JS-Evaluator Datei laden -->
-            <div class="flex items-center space-x-2">
-                <label class="bg-emerald-600 hover:bg-emerald-700 text-white px-3 py-2 rounded text-xs cursor-pointer shadow transition font-medium flex items-center space-x-1">
-                    <span>⚙️ Evaluator (`archiveEvaluator.js`)</span>
-                    <input type="file" id="jsFileInput" accept=".js" class="hidden">
-                </label>
-                <span id="jsStatus" class="text-xs text-red-400 italic">Fehlt</span>
-            </div>
-
-            <!-- 2. JSON-Datenbank laden -->
-            <div class="flex items-center space-x-2 border-l border-slate-600 pl-4">
-                <label class="bg-blue-600 hover:bg-blue-700 text-white px-3 py-2 rounded text-xs cursor-pointer shadow transition font-medium flex items-center space-x-1">
-                    <span>📁 JSON (`archive_all.json`)</span>
-                    <input type="file" id="jsonFileInput" accept=".json" class="hidden">
-                </label>
-                <span id="fileStatus" class="text-xs text-gray-400 italic">Fehlt</span>
-            </div>
+        <div class="flex items-center space-x-3">
+            <label class="bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded text-sm cursor-pointer shadow transition font-medium flex items-center space-x-2">
+                <span>📁 JSON-Datei wählen (`archive_all.json`)</span>
+                <input type="file" id="jsonFileInput" accept=".json" class="hidden">
+            </label>
+            <span id="fileStatus" class="text-xs text-gray-400 italic">Keine Datei geladen</span>
         </div>
     </header>
 
@@ -50,13 +40,9 @@
                 <span id="treeStats" class="text-xs text-gray-400"></span>
             </div>
             <div id="treeContainer" class="text-sm space-y-1">
-                <div class="p-4 bg-blue-50 border border-blue-100 rounded-lg text-blue-800 text-xs leading-relaxed space-y-2">
-                    <p class="font-semibold">Lokaler Workflow:</p>
-                    <ol class="list-decimal list-inside space-y-1">
-                        <li>Wähle zuerst deine <code class="bg-blue-100 px-1 rounded font-mono">archiveEvaluator.js</code>.</li>
-                        <li>Wähle dann deine <code class="bg-blue-100 px-1 rounded font-mono">archive_all.json</code>.</li>
-                        <li>Klicke links im Baum auf ein Turnier.</li>
-                    </ol>
+                <div class="p-4 bg-blue-50 border border-blue-100 rounded-lg text-blue-800 text-xs leading-relaxed">
+                    <p class="font-semibold mb-1">Live-Modus:</p>
+                    Wähle oben deine <code class="bg-blue-100 px-1 py-0.5 rounded font-mono">archive_all.json</code> aus. Die Logik (<code class="bg-blue-100 px-1 py-0.5 rounded font-mono">archiveEvaluator.js</code>) ist direkt aktiv.
                 </div>
             </div>
         </aside>
@@ -65,8 +51,8 @@
         <main class="flex-1 flex flex-col overflow-y-auto p-8 bg-gray-50">
             <div id="welcomeScreen" class="flex flex-col items-center justify-center h-full text-center text-gray-500 max-w-md mx-auto">
                 <div class="w-16 h-16 bg-blue-50 text-blue-600 rounded-full flex items-center justify-center text-2xl mb-4 shadow-sm">🪃</div>
-                <h3 class="text-lg font-bold text-gray-700 mb-1">Bereit für den Start</h3>
-                <p class="text-sm text-gray-500">Lade oben beide Dateien über die Buttons hoch, um die Turniere im Explorer zu durchsuchen und auszuwerten.</p>
+                <h3 class="text-lg font-bold text-gray-700 mb-1">Kein Turnier ausgewählt</h3>
+                <p class="text-sm text-gray-500">Lade deine JSON-Datenbank und klicke links im Baum auf ein Turnier, um die Rohtabellen und automatischen Wertungen anzuzeigen.</p>
             </div>
 
             <div id="tournamentView" class="hidden space-y-6 max-w-7xl mx-auto w-full">
@@ -112,7 +98,7 @@
                 <div id="tabContentRankings" class="hidden space-y-6">
                     <div class="bg-white shadow-sm rounded-lg p-6 border border-gray-200">
                         <h3 class="text-lg font-bold text-gray-800 mb-2">Gesamtwertung & Disziplin-Auswertungen</h3>
-                        <p class="text-sm text-gray-500 mb-6">Automatische Berechnung über deine geladene <code class="bg-gray-100 px-1 py-0.5 rounded font-mono">archiveEvaluator.js</code>.</p>
+                        <p class="text-sm text-gray-500 mb-6">Automatische Berechnung über die eingebundene <code class="bg-gray-100 px-1 py-0.5 rounded font-mono">archiveEvaluator.js</code>.</p>
                         <div id="rankingsContainer" class="space-y-8">
                             <!-- Dynamische Rankings -->
                         </div>
@@ -122,38 +108,20 @@
         </main>
     </div>
 
-    <!-- JavaScript Logik & Dateiverarbeitung -->
+    <!-- JavaScript Logik & Steuerung -->
     <script>
         let loadedTournamentsData = [];
         let currentTournament = null;
 
-        // 1. archiveEvaluator.js per Upload einlesen und im Browser registrieren
-        document.getElementById('jsFileInput').addEventListener('change', function(event) {
-            const file = event.target.files[0];
-            if (!file) return;
-
-            const reader = new FileReader();
-            reader.onload = function(e) {
-                try {
-                    const jsCode = e.target.result;
-                    const scriptTag = document.createElement('script');
-                    scriptTag.textContent = jsCode;
-                    document.head.appendChild(scriptTag);
-
-                    if (typeof ArchiveEvaluator !== 'undefined') {
-                        document.getElementById('jsStatus').textContent = `${file.name} geladen`;
-                        document.getElementById('jsStatus').className = "text-xs text-emerald-600 font-semibold";
-                    } else {
-                        throw new Error("ArchiveEvaluator Objekt wurde im Code nicht gefunden.");
-                    }
-                } catch (err) {
-                    alert('Fehler beim Laden der Evaluator-JS-Datei: ' + err.message);
-                }
-            };
-            reader.readAsText(file);
+        // Prüfen, ob der externe Evaluator geladen wurde
+        window.addEventListener('DOMContentLoaded', function() {
+            if (typeof ArchiveEvaluator === 'undefined') {
+                console.error("Fehler: archiveEvaluator.js wurde nicht geladen.");
+            } else {
+                console.log("ArchiveEvaluator erfolgreich initialisiert.");
+            }
         });
 
-        // 2. archive_all.json per Upload einlesen
         document.getElementById('jsonFileInput').addEventListener('change', function(event) {
             const file = event.target.files[0];
             if (!file) return;
@@ -164,7 +132,7 @@
                     const parsed = JSON.parse(e.target.result);
                     loadedTournamentsData = Array.isArray(parsed) ? parsed : (parsed.tournaments || []);
                     
-                    document.getElementById('fileStatus').textContent = `${loadedTournamentsData.length} Turniere`;
+                    document.getElementById('fileStatus').textContent = `${file.name} (${loadedTournamentsData.length} Turniere)`;
                     document.getElementById('fileStatus').className = "text-xs text-emerald-600 font-semibold";
                     document.getElementById('treeStats').textContent = `${loadedTournamentsData.length} Turniere`;
                     
@@ -203,10 +171,7 @@
                 const yearsDiv = document.createElement('div');
                 yearsDiv.className = 'tree-children pl-2 space-y-1 mt-1 border-l border-gray-200 ml-2';
 
-                archiveHeader.onclick = () => {
-                    yearsDiv.classList.toggle('open');
-                };
-
+                archiveHeader.onclick = () => { yearsDiv.classList.toggle('open'); };
                 archiveDiv.appendChild(archiveHeader);
 
                 const sortedYears = Object.keys(years).sort((a, b) => b.localeCompare(a));
@@ -296,22 +261,17 @@
             renderEvaluations(t);
         }
 
-        // 3. Auswertung über den geladenen ArchiveEvaluator durchführen
+        // Auswertung über den extern eingebundenen ArchiveEvaluator
         function renderEvaluations(t) {
             const container = document.getElementById('rankingsContainer');
             container.innerHTML = '';
 
             if (typeof ArchiveEvaluator === 'undefined') {
-                container.innerHTML = `
-                    <div class="p-4 bg-amber-50 border border-amber-200 rounded-lg text-amber-800 text-sm">
-                        <p class="font-semibold mb-1">Evaluator noch nicht geladen</p>
-                        <p>Bitte wähle oben im Header über den grünen Button deine <code class="bg-amber-100 px-1 rounded font-mono">archiveEvaluator.js</code> aus.</p>
-                    </div>
-                `;
+                container.innerHTML = '<p class="text-sm text-red-500 italic">Fehler: ArchiveEvaluator ist nicht verfügbar.</p>';
                 return;
             }
 
-            // Gesamtwertung (Overall) über ArchiveEvaluator berechnen
+            // 1. Gesamtwertung
             const overallResult = ArchiveEvaluator.evaluateDiscipline(t, "gesamt", "rank");
             
             if (!overallResult.error && overallResult.rankings) {
@@ -331,7 +291,7 @@
                 overallDiv.innerHTML = `
                     <div class="bg-blue-600 text-white px-4 py-3 flex justify-between items-center">
                         <h4 class="font-bold text-base">🏆 ${overallResult.disciplineKey}</h4>
-                        <span class="text-xs bg-blue-700 px-2 py-1 rounded">Automatisch via ArchiveEvaluator</span>
+                        <span class="text-xs bg-blue-700 px-2 py-1 rounded">via archiveEvaluator.js</span>
                     </div>
                     <div class="overflow-x-auto">
                         <table class="min-w-full divide-y divide-gray-200">
@@ -342,7 +302,7 @@
                 container.appendChild(overallDiv);
             }
 
-            // Einzeldisziplinen ab Spalte 5 (Index >= 4) über ArchiveEvaluator auswerten
+            // 2. Einzeldisziplinen ab Spalte 5 (Index >= 4)
             for (let i = 4; i < t.headers.length; i++) {
                 const headerName = t.headers[i];
                 if (!headerName || headerName.trim() === "") continue;
