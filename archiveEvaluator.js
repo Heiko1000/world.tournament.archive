@@ -162,7 +162,7 @@ var ArchiveEvaluator = {
         } else if (status.type === "dq") {
           rssPoints = -300;
         } else if (status.type === "zero_catch") {
-          rssPoints = 0; // Hier jetzt exakt 0 Punkte!
+          rssPoints = 0;
         } else if (status.type === "valid") {
           var score = status.effectiveScore;
           if (config.isMinBest) {
@@ -208,13 +208,8 @@ var ArchiveEvaluator = {
         return a.name.localeCompare(b.name);
       }
 
-      if (systemMode === "rss") {
-        if (b.rssPoints !== a.rssPoints) return b.rssPoints - a.rssPoints;
-        return a.name.localeCompare(b.name);
-      }
-
+      // HINWEIS: Einzeldisziplinen werden IMMER nach sportlicher Leistung sortiert (nicht nach RSS-Punkten!)
       if (scoringType === "fast_catch" || scoringType === "tapir_terror") {
-        // Richtige Rundenzeiten stehen immer vor punktbasierten Ersatzzeiten
         if (a.isPointSubstitute !== b.isPointSubstitute) {
           return a.isPointSubstitute ? 1 : -1;
         }
@@ -245,8 +240,6 @@ var ArchiveEvaluator = {
           isTie = true;
         } else if (curr.status === "zero_catch" && next.status === "zero_catch") {
           isTie = true;
-        } else if (systemMode === "rss") {
-          isTie = (next.status === curr.status && next.rssPoints === curr.rssPoints);
         } else {
           isTie = (next.status === curr.status && next.effectiveScore === curr.effectiveScore && next.isPointSubstitute === curr.isPointSubstitute);
           if (scoringType === "fast_catch" || scoringType === "tapir_terror") {
@@ -509,7 +502,7 @@ var ArchiveEvaluator = {
           } else if (status.type === "dq") {
             rssPoints = -300;
           } else if (status.type === "zero_catch") {
-            rssPoints = 0; // Exakt 0 Punkte für 0 Fänge / 0 Punkte
+            rssPoints = 0;
           } else if (status.type === "valid") {
             var score = status.effectiveScore;
             
@@ -681,7 +674,6 @@ function parseStatus(rawVal, disciplineName) {
       return { type: "zero_catch", val: 0, catches: 0, effectiveScore: 0 };
     }
 
-    // Fließende / lineare Umrechnung der Punkte P in Aufgabenwert X
     var X = 0;
     if (points <= 30) {
       X = points / 10;
@@ -696,7 +688,7 @@ function parseStatus(rawVal, disciplineName) {
       val: points,
       catches: 0,
       effectiveScore: effectiveTime,
-      isPointSubstitute: true // Kennzeichnet, dass dies eine Ersatzzeit aus Punkten ist
+      isPointSubstitute: true
     };
   }
 
