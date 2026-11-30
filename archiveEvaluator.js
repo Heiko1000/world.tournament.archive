@@ -24,11 +24,11 @@ var DisciplineConfig = {
       benchmarkVal: 80, // MAX = 80 Fänge
       maxPoints: null   // Mehr als 1000P möglich
     },
-    "tapir": {
+    "tapir_terror": {
       names: ["tapir terror", "tapir", "running"],
-      isMinBest: false,
-      benchmarkVal: 90, // MAX = 90
-      maxPoints: null   // Mehr als 1000P möglich
+      isMinBest: true,  // Kürzeste Zeit gewinnt
+      benchmarkVal: 90, // Benchmark
+      maxPoints: null   // Mehr als 1000P möglich (keine Deckelung)
     },
     "aussie_40": {
       names: ["aussie-round-40", "aussie40", "aussie round 40", "aussie-40"],
@@ -89,7 +89,7 @@ var DisciplineConfig = {
     }
 
     return {
-      isMinBest: clean.includes("fast") || clean.includes("fc"),
+      isMinBest: clean.includes("fast") || clean.includes("fc") || clean.includes("tapir") || clean.includes("running"),
       benchmarkVal: 100,
       maxPoints: null
     };
@@ -141,7 +141,7 @@ var ArchiveEvaluator = {
     } else if (lowerHeader.includes("time") || lowerHeader.includes("sek") || lowerHeader.includes("mta")) {
       scoringType = "time_descending";
     } else if (lowerHeader.includes("tapir") || lowerHeader.includes("running")) {
-      scoringType = "time_ascending";
+      scoringType = "tapir_terror";
     }
 
     var participants = [];
@@ -200,7 +200,10 @@ var ArchiveEvaluator = {
         if (a.status === "dq" && b.status === "np") return 1;
       }
 
-      if (a.status === "dq" || a.status === "np" || a.status === "zero_catch") {
+      if (a.status === "dq" || a.status === "np") {
+        return a.name.localeCompare(b.name);
+      }
+      if (a.status === "zero_catch") {
         return a.name.localeCompare(b.name);
       }
 
@@ -209,7 +212,7 @@ var ArchiveEvaluator = {
         return a.name.localeCompare(b.name);
       }
 
-      if (scoringType === "fast_catch" || scoringType === "time_ascending") {
+      if (scoringType === "fast_catch" || scoringType === "tapir_terror") {
         if (a.effectiveScore !== b.effectiveScore) return a.effectiveScore - b.effectiveScore;
         if (b.catches !== a.catches) return b.catches - a.catches;
         return a.name.localeCompare(b.name);
@@ -241,8 +244,8 @@ var ArchiveEvaluator = {
           isTie = (next.status === curr.status && next.rssPoints === curr.rssPoints);
         } else {
           isTie = (next.status === curr.status && next.effectiveScore === curr.effectiveScore);
-          if (scoringType === "fast_catch") {
-            isTie = isTie && (next.catches === curr.catches);
+          if (scoringType === "fast_catch" || scoringType === "tapir_terror") {
+            isTie = isTie && (next.catches === curr.catches && next.effectiveScore === curr.effectiveScore);
           }
         }
 
@@ -327,7 +330,7 @@ var ArchiveEvaluator = {
         } else if (lowerHeader.includes("time") || lowerHeader.includes("sek") || lowerHeader.includes("mta")) {
           scoringType = "time_descending";
         } else if (lowerHeader.includes("tapir") || lowerHeader.includes("running")) {
-          scoringType = "time_ascending";
+          scoringType = "tapir_terror";
         }
 
         var participants = [];
@@ -355,10 +358,13 @@ var ArchiveEvaluator = {
             if (a.status === "np" && b.status === "dq") return -1;
             if (a.status === "dq" && b.status === "np") return 1;
           }
-          if (a.status === "dq" || a.status === "np" || a.status === "zero_catch") {
+          if (a.status === "dq" || a.status === "np") {
             return a.name.localeCompare(b.name);
           }
-          if (scoringType === "fast_catch" || scoringType === "time_ascending") {
+          if (a.status === "zero_catch") {
+            return a.name.localeCompare(b.name);
+          }
+          if (scoringType === "fast_catch" || scoringType === "tapir_terror") {
             if (a.effectiveScore !== b.effectiveScore) return a.effectiveScore - b.effectiveScore;
             if (b.catches !== a.catches) return b.catches - a.catches;
             return a.name.localeCompare(b.name);
@@ -388,8 +394,8 @@ var ArchiveEvaluator = {
               isTie = true;
             } else {
               isTie = (next.status === curr.status && next.effectiveScore === curr.effectiveScore);
-              if (scoringType === "fast_catch") {
-                isTie = isTie && (next.catches === curr.catches);
+              if (scoringType === "fast_catch" || scoringType === "tapir_terror") {
+                isTie = isTie && (next.catches === curr.catches && next.effectiveScore === curr.effectiveScore);
               }
             }
 
@@ -586,12 +592,12 @@ function parseStatus(rawVal, disciplineName) {
 
   var lowerDisc = (disciplineName || "").toLowerCase();
   var isFastCatch = lowerDisc.includes("fast") || lowerDisc === "fc" || lowerDisc.includes("fast-catch");
+  var isTapir = lowerDisc.includes("tapir") || lowerDisc.includes("running");
 
   var catches = 0;
   var val = 0;
 
   if (isFastCatch) {
-    // 1. Explizite Catch-Schreibweisen erkennen: "4c", "4 c", "4f", "4 f", "4 catches", "4catches", "4 fänge", "4fänge"
     var explicitCatchRegex = /(?:^|[\s(])([0-5])\s*(?:catches|catch|fänge|fang|c|f)(?=$|[\s)])/g;
     var match = explicitCatchRegex.exec(clean);
     var withoutCatchText = clean;
@@ -600,12 +606,10 @@ function parseStatus(rawVal, disciplineName) {
       catches = parseInt(match[1], 10);
       withoutCatchText = clean.replace(explicitCatchRegex, " ").trim();
     } else if (/^[0-4]$/.test(clean)) {
-      // 2. Alleinstehende Ganzzahl 0 bis 4 ohne Nachkommastelle (z. B. "4", "3", "2", "1", "0") = Fänge
       catches = parseInt(clean, 10);
       withoutCatchText = "";
     }
 
-    // 3. Verbleibende Zahl als Zeit auslesen (z. B. "25.43" oder bei "5c 25.43" -> 25.43)
     var parts = withoutCatchText.split(/[\s()]+/);
     for (var i = 0; i < parts.length; i++) {
       var p = parseFloat(parts[i]);
@@ -615,12 +619,10 @@ function parseStatus(rawVal, disciplineName) {
       }
     }
 
-    // 0 Fänge prüfen
     if (catches === 0 && val === 0) {
       return { type: "zero_catch", val: 0, catches: 0, effectiveScore: 999999 };
     }
 
-    // Fast-Catch effektive Zeit berechnen
     var N = 5;
     var tmax = 60;
     var effectiveScore = val;
@@ -628,7 +630,7 @@ function parseStatus(rawVal, disciplineName) {
     if (catches > 0 && catches < N) {
       effectiveScore = tmax * (N / catches);
     } else if (catches === N || val > 0) {
-      var maxAllowed = tmax * (N / (N - 1)); // 75s
+      var maxAllowed = tmax * (N / (N - 1));
       if (val === 0 && catches === N) {
         effectiveScore = 0;
       } else if (val > maxAllowed) {
@@ -646,7 +648,39 @@ function parseStatus(rawVal, disciplineName) {
     };
   }
 
-  // Standard-Parsing für alle anderen Disziplinen (MTA, Accuracy, Aussie, Endurance, Tapir, ...)
+  if (isTapir) {
+    var hasPointSuffix = /p|punkte/.test(clean);
+    
+    if (!hasPointSuffix) {
+      var partsTime = clean.split(/[\s()]+/);
+      for (var t = 0; t < partsTime.length; t++) {
+        var pt = parseFloat(partsTime[t]);
+        if (!isNaN(pt)) {
+          if (pt === 0) {
+            return { type: "zero_catch", val: 0, catches: 0, effectiveScore: 999999 };
+          }
+          return { type: "valid", val: pt, catches: 0, effectiveScore: pt };
+        }
+      }
+    }
+
+    var pointMatch = clean.match(/([\d.]+)\s*(?:p|punkte)?/);
+    var points = pointMatch ? parseFloat(pointMatch[1]) : 0;
+
+    if (points === 0) {
+      return { type: "zero_catch", val: 0, catches: 0, effectiveScore: 999999 };
+    }
+
+    var effectiveTime = (300 * 14) / points;
+
+    return {
+      type: "valid",
+      val: points,
+      catches: 0,
+      effectiveScore: effectiveTime
+    };
+  }
+
   var parts = clean.split(/[\s()]+/);
   for (var i = 0; i < parts.length; i++) {
     var p = parseFloat(parts[i]);
