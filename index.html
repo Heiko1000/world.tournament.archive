@@ -406,27 +406,35 @@
                 const headerName = t.headers[i];
                 if (!headerName || headerName.trim() === "") continue;
 
-                const discResult = ArchiveEvaluator.evaluateDiscipline(t, headerName, "rank");
+                // Übergabe von currentSystemMode an die Auswertung
+                const discResult = ArchiveEvaluator.evaluateDiscipline(t, headerName, currentSystemMode);
                 if (discResult.error || !discResult.rankings) continue;
 
                 let rowsHtml = '';
                 discResult.rankings.forEach((p) => {
+                    // Wert dynamisch je nach Modus auswählen
+                    let scoreValue = (currentSystemMode === 'rss') ? p.rssPoints : p.rankPoints;
+
                     rowsHtml += `
                         <tr class="hover:bg-gray-50 text-xs border-b border-gray-100">
                             <td class="px-2 py-1 font-bold text-gray-800 text-center border-r border-gray-200 whitespace-nowrap">${p.rank}</td>
                             <td class="px-3 py-1 font-semibold text-gray-900 whitespace-nowrap border-r border-gray-200">${p.name}</td>
                             <td class="px-2 py-1 font-mono text-gray-700 text-center border-r border-gray-100 whitespace-nowrap">${p.result !== undefined ? p.result : '-'}</td>
-                            <td class="px-2 py-1 font-mono text-gray-500 text-center border-r border-gray-100 whitespace-nowrap">${p.rank}</td>
-                            <td class="px-2 py-1 font-mono font-medium text-gray-900 text-center bg-gray-50/80 whitespace-nowrap">${p.rankPoints}</td>
+                            <td class="px-2 py-1 font-mono text-gray-500 text-center border-r border-gray-200 whitespace-nowrap">${p.rank}</td>
+                            <td class="px-2 py-1 font-mono font-medium text-gray-900 text-center bg-gray-50/80 whitespace-nowrap">${scoreValue}</td>
                         </tr>
                     `;
                 });
+
+                // Spaltenbezeichnung dynamisch anpassen
+                let headerPointsLabel = (currentSystemMode === 'rss') ? 'RSS' : 'Points';
 
                 const discDiv = document.createElement('div');
                 discDiv.className = 'bg-white border border-gray-200 rounded-lg overflow-hidden shadow-sm max-w-xl mb-6';
                 discDiv.innerHTML = `
                     <div class="bg-gray-100 px-4 py-2.5 border-b border-gray-200 flex justify-between items-center">
                         <h4 class="font-bold text-gray-700 text-xs uppercase tracking-wider">🎯 Disziplin: ${discResult.disciplineKey}</h4>
+                        <span class="text-[10px] text-gray-500 uppercase">Modus: ${currentSystemMode.toUpperCase()}</span>
                     </div>
                     <div class="overflow-x-auto max-h-[400px] overflow-y-auto">
                         <table class="min-w-full border-collapse text-left">
@@ -435,8 +443,8 @@
                                    <th class="px-2 py-1.5 text-[10px] font-semibold text-gray-700 text-center border-r border-gray-300 whitespace-nowrap w-16">Rank</th>
                                    <th class="px-3 py-1.5 text-[10px] font-semibold text-gray-700 border-r border-gray-300 whitespace-nowrap">Participants</th>
                                    <th class="px-2 py-1.5 text-[10px] font-semibold text-gray-700 text-center border-r border-gray-300 whitespace-nowrap w-24">Score</th>
-                                   <th class="px-2 py-1.5 text-[10px] font-semibold text-gray-700 text-center border-r border-gray-300 whitespace-nowrap w-16">Rank</th>
-                                   <th class="px-2 py-1.5 text-[10px] font-semibold text-gray-700 text-center whitespace-nowrap w-20">Points</th>
+                                   <th class="px-2.5 py-1.5 text-[10px] font-semibold text-gray-700 text-center border-r border-gray-300 whitespace-nowrap w-16">Rank</th>
+                                   <th class="px-2.5 py-1.5 text-[10px] font-semibold text-gray-700 text-center whitespace-nowrap w-20">${headerPointsLabel}</th>
                                </tr>
                             </thead>
                             <tbody class="divide-y divide-gray-100 bg-white">${rowsHtml}</tbody>
