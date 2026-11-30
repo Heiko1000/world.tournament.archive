@@ -4,9 +4,6 @@
  * sowie Nationalität, Geschlecht und offiziellem RSS-Modus.
  */
 
-/**
- * Interne Konfiguration für Disziplinen, Aliases und offizielle RSS-Regeln
- */
 var DisciplineConfig = {
   definitions: {
     "fast_catch": {
@@ -91,7 +88,6 @@ var DisciplineConfig = {
       }
     }
 
-    // Fallback für sonstige/unbekannte Disziplinen
     return {
       isMinBest: clean.includes("fast") || clean.includes("fc"),
       benchmarkVal: 100,
@@ -102,16 +98,13 @@ var DisciplineConfig = {
 
 var ArchiveEvaluator = {
 
-  /**
-   * Zentraler Einstiegspunkt für die Auswertung.
-   */
   evaluateDiscipline: function(tournament, disciplineQuery, systemMode) {
     if (!tournament || !tournament.headers || !tournament.rows) {
       return { error: "Ungültige Turnierdaten" };
     }
 
     var cleanQuery = (disciplineQuery || "").trim().toLowerCase();
-    systemMode = systemMode || "rank"; // Standard: Rang-basiert
+    systemMode = systemMode || "rank";
     
     if (cleanQuery === "gesamt" || cleanQuery === "overall") {
       return this.evaluateOverall(tournament, systemMode);
@@ -136,9 +129,6 @@ var ArchiveEvaluator = {
     return this.evaluateSingleDisciplineCol(tournament, colIndex, matchedHeaderName, systemMode);
   },
 
-  /**
-   * Hilfsfunktion für Einzeldisziplin (unterstützt Rank und RSS)
-   */
   evaluateSingleDisciplineCol: function(tournament, colIndex, headerName, systemMode) {
     systemMode = systemMode || "rank";
     var config = DisciplineConfig.getConfigForDiscipline(headerName);
@@ -210,10 +200,7 @@ var ArchiveEvaluator = {
         if (a.status === "dq" && b.status === "np") return 1;
       }
 
-      if (a.status === "dq" || a.status === "np") {
-        return a.name.localeCompare(b.name);
-      }
-      if (a.status === "zero_catch") {
+      if (a.status === "dq" || a.status === "np" || a.status === "zero_catch") {
         return a.name.localeCompare(b.name);
       }
 
@@ -247,6 +234,8 @@ var ArchiveEvaluator = {
         if (curr.status === "np" && next.status === "np") {
           isTie = true;
         } else if (curr.status === "dq" && next.status === "dq") {
+          isTie = true;
+        } else if (curr.status === "zero_catch" && next.status === "zero_catch") {
           isTie = true;
         } else if (systemMode === "rss") {
           isTie = (next.status === curr.status && next.rssPoints === curr.rssPoints);
@@ -293,9 +282,6 @@ var ArchiveEvaluator = {
     };
   },
 
-  /**
-   * Gesamtwertung (Overall)
-   */
   evaluateOverall: function(tournament, systemMode) {
     systemMode = systemMode || "rank";
 
@@ -316,8 +302,8 @@ var ArchiveEvaluator = {
     tournament.rows.forEach(function(row) {
       var startNum = (row[0] || "").trim();
       var name = (row[1] || "").trim();
-      var nat = (row[2] || "").trim();   // Spalte für Nationalität
-      var gender = (row[3] || "").trim(); // Spalte für Geschlecht
+      var nat = (row[2] || "").trim();
+      var gender = (row[3] || "").trim();
 
       if (!name || name === "") return;
 
@@ -331,8 +317,6 @@ var ArchiveEvaluator = {
         disciplineDetails: {}
       };
     });
-
-    var self = this;
 
     if (systemMode === "rank") {
       disciplineHeaders.forEach(function(disc) {
@@ -371,10 +355,7 @@ var ArchiveEvaluator = {
             if (a.status === "np" && b.status === "dq") return -1;
             if (a.status === "dq" && b.status === "np") return 1;
           }
-          if (a.status === "dq" || a.status === "np") {
-            return a.name.localeCompare(b.name);
-          }
-          if (a.status === "zero_catch") {
+          if (a.status === "dq" || a.status === "np" || a.status === "zero_catch") {
             return a.name.localeCompare(b.name);
           }
           if (scoringType === "fast_catch" || scoringType === "time_ascending") {
@@ -402,6 +383,8 @@ var ArchiveEvaluator = {
             if (curr.status === "np" && next.status === "np") {
               isTie = true;
             } else if (curr.status === "dq" && next.status === "dq") {
+              isTie = true;
+            } else if (curr.status === "zero_catch" && next.status === "zero_catch") {
               isTie = true;
             } else {
               isTie = (next.status === curr.status && next.effectiveScore === curr.effectiveScore);
@@ -494,7 +477,7 @@ var ArchiveEvaluator = {
       };
 
     } else {
-      // --- RSS (Relative Scoring System mit integrierter DisciplineConfig) ---
+      // --- RSS (Relative Scoring System) ---
       disciplineHeaders.forEach(function(disc) {
         var config = DisciplineConfig.getConfigForDiscipline(disc.name);
 
@@ -604,23 +587,67 @@ function parseStatus(rawVal, disciplineName) {
   var lowerDisc = (disciplineName || "").toLowerCase();
   var isFastCatch = lowerDisc.includes("fast") || lowerDisc === "fc" || lowerDisc.includes("fast-catch");
 
-  // Erweiterte Erkennung für verschiedenste Catch-/Fänge-Schreibweisen (z.B. 4c, 4 c, 4f, 4 f, 4 catches, 4catches, 4 fänge, 4fänge, 4...)
-  var catchMatch = clean.match(/^(\d+)\s*(?:c|f|catches|fänge)?\.*/);
   var catches = 0;
-  var hasExplicitCatchKeyword = /c|f|catches|fänge/.test(clean);
+  var val = 0;
 
-  if (catchMatch) {
-    var parsedNum = parseInt(catchMatch[1], 10);
-    // Wenn ein explizites Schlüsselwort oder eine realistische Fangzahl (0-5 bei Fast Catch) vorliegt
-    if (hasExplicitCatchKeyword || parsedNum <= 5) {
-      catches = parsedNum;
+  if (isFastCatch) {
+    // 1. Explizite Catch-Schreibweisen erkennen: "4c", "4 c", "4f", "4 f", "4 catches", "4catches", "4 fänge", "4fänge"
+    var explicitCatchRegex = /(?:^|[\s(])([0-5])\s*(?:catches|catch|fänge|fang|c|f)(?=$|[\s)])/g;
+    var match = explicitCatchRegex.exec(clean);
+    var withoutCatchText = clean;
+
+    if (match) {
+      catches = parseInt(match[1], 10);
+      withoutCatchText = clean.replace(explicitCatchRegex, " ").trim();
+    } else if (/^[0-4]$/.test(clean)) {
+      // 2. Alleinstehende Ganzzahl 0 bis 4 ohne Nachkommastelle (z. B. "4", "3", "2", "1", "0") = Fänge
+      catches = parseInt(clean, 10);
+      withoutCatchText = "";
     }
+
+    // 3. Verbleibende Zahl als Zeit auslesen (z. B. "25.43" oder bei "5c 25.43" -> 25.43)
+    var parts = withoutCatchText.split(/[\s()]+/);
+    for (var i = 0; i < parts.length; i++) {
+      var p = parseFloat(parts[i]);
+      if (!isNaN(p)) {
+        val = p;
+        break;
+      }
+    }
+
+    // 0 Fänge prüfen
+    if (catches === 0 && val === 0) {
+      return { type: "zero_catch", val: 0, catches: 0, effectiveScore: 999999 };
+    }
+
+    // Fast-Catch effektive Zeit berechnen
+    var N = 5;
+    var tmax = 60;
+    var effectiveScore = val;
+
+    if (catches > 0 && catches < N) {
+      effectiveScore = tmax * (N / catches);
+    } else if (catches === N || val > 0) {
+      var maxAllowed = tmax * (N / (N - 1)); // 75s
+      if (val === 0 && catches === N) {
+        effectiveScore = 0;
+      } else if (val > maxAllowed) {
+        effectiveScore = maxAllowed;
+      } else {
+        effectiveScore = val;
+      }
+    }
+
+    return {
+      type: "valid",
+      val: val,
+      catches: catches,
+      effectiveScore: effectiveScore
+    };
   }
 
-  // Entfernt Fang-Marker für die anschließende Zeitsuche
-  var cleanWithoutCatches = clean.replace(/(\d+)\s*(?:c|f|catches|fänge)?\.*/g, "").trim();
-  var parts = cleanWithoutCatches.split(/[\s()]+/);
-  var val = 0;
+  // Standard-Parsing für alle anderen Disziplinen (MTA, Accuracy, Aussie, Endurance, Tapir, ...)
+  var parts = clean.split(/[\s()]+/);
   for (var i = 0; i < parts.length; i++) {
     var p = parseFloat(parts[i]);
     if (!isNaN(p)) {
@@ -629,38 +656,11 @@ function parseStatus(rawVal, disciplineName) {
     }
   }
 
-  var isZeroCatchText = (clean === "0" || clean === "0c" || clean === "0 c" || clean === "0f" || clean === "0 f" || (catches === 0 && val === 0));
-
-  if (isFastCatch && isZeroCatchText) {
-    return { type: "zero_catch", val: 0, catches: 0, effectiveScore: 0 };
-  }
-
-  var effectiveScore = val;
-
-  if (isFastCatch) {
-    var N = 5;
-    var tmax = 60;
-    if (catches > 0 && catches < N) {
-      effectiveScore = tmax * (N / catches);
-    } else if (catches === N || val > 0) {
-      var maxAllowed = tmax * (N / (N - 1));
-      if (val === 0 && catches === N) {
-        effectiveScore = 0;
-      } else if (val > maxAllowed) {
-        effectiveScore = maxAllowed;
-      } else {
-        effectiveScore = val;
-      }
-    } else {
-      effectiveScore = 0;
-    }
-  }
-
   return { 
     type: "valid", 
     val: val, 
-    catches: catches, 
-    effectiveScore: effectiveScore 
+    catches: 0, 
+    effectiveScore: val 
   };
 }
 
