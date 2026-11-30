@@ -1,11 +1,11 @@
 /**
- * archiveEvaluator.js
- * Inklusive integrierter Disziplin-Konfiguration (Mapping & Benchmarks) 
- * sowie Nationalität, Geschlecht und offiziellem RSS-Modus.
+ - archiveEvaluator.js
+ - Inklusive integrierter Disziplin-Konfiguration (Mapping & Benchmarks) 
+ - sowie Nationalität, Geschlecht und offiziellem RSS-Modus.
  */
 
 /**
- * Interne Konfiguration für Disziplinen, Aliases und offizielle RSS-Regeln
+ - Interne Konfiguration für Disziplinen, Aliases und offizielle RSS-Regeln
  */
 var DisciplineConfig = {
   definitions: {
@@ -133,13 +133,16 @@ var ArchiveEvaluator = {
       return { error: "Disziplin '" + disciplineQuery + "' wurde in diesem Turnier nicht gefunden." };
     }
 
-    return this.evaluateSingleDisciplineCol(tournament, colIndex, matchedHeaderName);
+    return this.evaluateSingleDisciplineCol(tournament, colIndex, matchedHeaderName, systemMode);
   },
 
   /**
-   * Hilfsfunktion für Einzeldisziplin
+   * Hilfsfunktion für Einzeldisziplin (unterstützt Rank und RSS)
    */
-  evaluateSingleDisciplineCol: function(tournament, colIndex, headerName) {
+  evaluateSingleDisciplineCol: function(tournament, colIndex, headerName, systemMode) {
+    systemMode = systemMode || "rank";
+    var config = DisciplineConfig.getConfigForDiscipline(headerName);
+
     var scoringType = "points_descending";
     var lowerHeader = headerName.toLowerCase();
     
@@ -162,6 +165,27 @@ var ArchiveEvaluator = {
 
       var status = parseStatus(rawValue, scoringType);
 
+      var rssPoints = 0;
+      if (systemMode === "rss") {
+        if (status.type === "np") {
+          rssPoints = -200;
+        } else if (status.type === "dq") {
+          rssPoints = -300;
+        } else if (status.type === "valid" || status.type === "zero_catch") {
+          var score = status.effectiveScore;
+          if (config.isMinBest) {
+            if (score > 0) {
+              rssPoints = 500 * Math.log10(1 + 99 * (config.benchmarkVal / score));
+            }
+          } else {
+            rssPoints = 500 * Math.log10(1 + 99 * (score / config.benchmarkVal));
+            if (config.maxPoints && rssPoints > config.maxPoints) {
+              rssPoints = config.maxPoints;
+            }
+          }
+        }
+      }
+
       participants.push({
         startNum: startNum,
         name: name,
@@ -169,7 +193,8 @@ var ArchiveEvaluator = {
         status: status.type,
         parsedVal: status.val,
         catches: status.catches,
-        effectiveScore: status.effectiveScore
+        effectiveScore: status.effectiveScore,
+        rssPoints: Math.round(rssPoints * 10) / 10
       });
     });
 
@@ -187,6 +212,11 @@ var ArchiveEvaluator = {
         return a.name.localeCompare(b.name);
       }
       if (a.status === "zero_catch") {
+        return a.name.localeCompare(b.name);
+      }
+
+      if (systemMode === "rss") {
+        if (b.rssPoints !== a.rssPoints) return b.rssPoints - a.rssPoints;
         return a.name.localeCompare(b.name);
       }
 
@@ -216,6 +246,8 @@ var ArchiveEvaluator = {
           isTie = true;
         } else if (curr.status === "dq" && next.status === "dq") {
           isTie = true;
+        } else if (systemMode === "rss") {
+          isTie = (next.status === curr.status && next.rssPoints === curr.rssPoints);
         } else {
           isTie = (next.status === curr.status && next.effectiveScore === curr.effectiveScore);
           if (scoringType === "fast_catch") {
@@ -243,7 +275,8 @@ var ArchiveEvaluator = {
           rank: assignedRank,
           name: tieGroup[t].name,
           result: tieGroup[t].rawValue,
-          rankPoints: Math.round(avgRank * 100) / 100
+          rankPoints: Math.round(avgRank * 100) / 100,
+          rssPoints: tieGroup[t].rssPoints
         });
       }
 
@@ -253,6 +286,7 @@ var ArchiveEvaluator = {
     return {
       isOverall: false,
       disciplineKey: headerName,
+      systemMode: systemMode,
       rankings: rankedParticipants
     };
   },
@@ -484,7 +518,6 @@ var ArchiveEvaluator = {
             } else {
               rssPoints = 500 * Math.log10(1 + 99 * (score / config.benchmarkVal));
               
-              // Obergrenze / Deckelung beachten (z.B. MTA max 1000P)
               if (config.maxPoints && rssPoints > config.maxPoints) {
                 rssPoints = config.maxPoints;
               }
