@@ -28,7 +28,7 @@ var DisciplineConfig = {
       names: ["tapir terror", "tapir", "running"],
       isMinBest: true,  // Kürzeste Zeit gewinnt
       benchmarkVal: 90, // Benchmark
-      maxPoints: null   // Mehr als 1000P möglich (keine Deckelung)
+      maxPoints: null   // Mehr als 1000P möglich
     },
     "aussie_40": {
       names: ["aussie-round-40", "aussie40", "aussie round 40", "aussie-40"],
@@ -162,7 +162,7 @@ var ArchiveEvaluator = {
         } else if (status.type === "dq") {
           rssPoints = -300;
         } else if (status.type === "zero_catch") {
-          rssPoints = 0;
+          rssPoints = 0; // Hier jetzt exakt 0 Punkte!
         } else if (status.type === "valid") {
           var score = status.effectiveScore;
           if (config.isMinBest) {
@@ -186,6 +186,7 @@ var ArchiveEvaluator = {
         parsedVal: status.val,
         catches: status.catches,
         effectiveScore: status.effectiveScore,
+        isPointSubstitute: status.isPointSubstitute || false,
         rssPoints: Math.round(rssPoints * 10) / 10
       });
     });
@@ -213,6 +214,10 @@ var ArchiveEvaluator = {
       }
 
       if (scoringType === "fast_catch" || scoringType === "tapir_terror") {
+        // Richtige Rundenzeiten stehen immer vor punktbasierten Ersatzzeiten
+        if (a.isPointSubstitute !== b.isPointSubstitute) {
+          return a.isPointSubstitute ? 1 : -1;
+        }
         if (a.effectiveScore !== b.effectiveScore) return a.effectiveScore - b.effectiveScore;
         if (b.catches !== a.catches) return b.catches - a.catches;
         return a.name.localeCompare(b.name);
@@ -243,9 +248,9 @@ var ArchiveEvaluator = {
         } else if (systemMode === "rss") {
           isTie = (next.status === curr.status && next.rssPoints === curr.rssPoints);
         } else {
-          isTie = (next.status === curr.status && next.effectiveScore === curr.effectiveScore);
+          isTie = (next.status === curr.status && next.effectiveScore === curr.effectiveScore && next.isPointSubstitute === curr.isPointSubstitute);
           if (scoringType === "fast_catch" || scoringType === "tapir_terror") {
-            isTie = isTie && (next.catches === curr.catches && next.effectiveScore === curr.effectiveScore);
+            isTie = isTie && (next.catches === curr.catches);
           }
         }
 
@@ -345,6 +350,7 @@ var ArchiveEvaluator = {
             rawValue: rawVal,
             status: status.type,
             effectiveScore: status.effectiveScore,
+            isPointSubstitute: status.isPointSubstitute || false,
             catches: status.catches
           });
         });
@@ -365,6 +371,9 @@ var ArchiveEvaluator = {
             return a.name.localeCompare(b.name);
           }
           if (scoringType === "fast_catch" || scoringType === "tapir_terror") {
+            if (a.isPointSubstitute !== b.isPointSubstitute) {
+              return a.isPointSubstitute ? 1 : -1;
+            }
             if (a.effectiveScore !== b.effectiveScore) return a.effectiveScore - b.effectiveScore;
             if (b.catches !== a.catches) return b.catches - a.catches;
             return a.name.localeCompare(b.name);
@@ -393,9 +402,9 @@ var ArchiveEvaluator = {
             } else if (curr.status === "zero_catch" && next.status === "zero_catch") {
               isTie = true;
             } else {
-              isTie = (next.status === curr.status && next.effectiveScore === curr.effectiveScore);
+              isTie = (next.status === curr.status && next.effectiveScore === curr.effectiveScore && next.isPointSubstitute === curr.isPointSubstitute);
               if (scoringType === "fast_catch" || scoringType === "tapir_terror") {
-                isTie = isTie && (next.catches === curr.catches && next.effectiveScore === curr.effectiveScore);
+                isTie = isTie && (next.catches === curr.catches);
               }
             }
 
@@ -500,7 +509,7 @@ var ArchiveEvaluator = {
           } else if (status.type === "dq") {
             rssPoints = -300;
           } else if (status.type === "zero_catch") {
-            rssPoints = 0;
+            rssPoints = 0; // Exakt 0 Punkte für 0 Fänge / 0 Punkte
           } else if (status.type === "valid") {
             var score = status.effectiveScore;
             
@@ -620,7 +629,7 @@ function parseStatus(rawVal, disciplineName) {
     }
 
     if (catches === 0 && val === 0) {
-      return { type: "zero_catch", val: 0, catches: 0, effectiveScore: 999999 };
+      return { type: "zero_catch", val: 0, catches: 0, effectiveScore: 0 };
     }
 
     var N = 5;
@@ -644,7 +653,8 @@ function parseStatus(rawVal, disciplineName) {
       type: "valid",
       val: val,
       catches: catches,
-      effectiveScore: effectiveScore
+      effectiveScore: effectiveScore,
+      isPointSubstitute: false
     };
   }
 
@@ -657,9 +667,9 @@ function parseStatus(rawVal, disciplineName) {
         var pt = parseFloat(partsTime[t]);
         if (!isNaN(pt)) {
           if (pt === 0) {
-            return { type: "zero_catch", val: 0, catches: 0, effectiveScore: 999999 };
+            return { type: "zero_catch", val: 0, catches: 0, effectiveScore: 0 };
           }
-          return { type: "valid", val: pt, catches: 0, effectiveScore: pt };
+          return { type: "valid", val: pt, catches: 0, effectiveScore: pt, isPointSubstitute: false };
         }
       }
     }
@@ -668,16 +678,25 @@ function parseStatus(rawVal, disciplineName) {
     var points = pointMatch ? parseFloat(pointMatch[1]) : 0;
 
     if (points === 0) {
-      return { type: "zero_catch", val: 0, catches: 0, effectiveScore: 999999 };
+      return { type: "zero_catch", val: 0, catches: 0, effectiveScore: 0 };
     }
 
-    var effectiveTime = (300 * 14) / points;
+    // Fließende / lineare Umrechnung der Punkte P in Aufgabenwert X
+    var X = 0;
+    if (points <= 30) {
+      X = points / 10;
+    } else {
+      X = 3 + (points - 30) / 5;
+    }
+
+    var effectiveTime = (300 * 14) / X;
 
     return {
       type: "valid",
       val: points,
       catches: 0,
-      effectiveScore: effectiveTime
+      effectiveScore: effectiveTime,
+      isPointSubstitute: true // Kennzeichnet, dass dies eine Ersatzzeit aus Punkten ist
     };
   }
 
@@ -694,7 +713,8 @@ function parseStatus(rawVal, disciplineName) {
     type: "valid", 
     val: val, 
     catches: 0, 
-    effectiveScore: val 
+    effectiveScore: val,
+    isPointSubstitute: false
   };
 }
 
