@@ -1,11 +1,11 @@
 /**
- - archiveEvaluator.js
- - Inklusive integrierter Disziplin-Konfiguration (Mapping & Benchmarks) 
- - sowie Nationalität, Geschlecht und offiziellem RSS-Modus.
+ * archiveEvaluator.js
+ * Inklusive integrierter Disziplin-Konfiguration (Mapping & Benchmarks) 
+ * sowie Nationalität, Geschlecht und offiziellem RSS-Modus.
  */
 
 /**
- - Interne Konfiguration für Disziplinen, Aliases und offizielle RSS-Regeln
+ * Interne Konfiguration für Disziplinen, Aliases und offizielle RSS-Regeln
  */
 var DisciplineConfig = {
   definitions: {
@@ -171,7 +171,9 @@ var ArchiveEvaluator = {
           rssPoints = -200;
         } else if (status.type === "dq") {
           rssPoints = -300;
-        } else if (status.type === "valid" || status.type === "zero_catch") {
+        } else if (status.type === "zero_catch") {
+          rssPoints = 0;
+        } else if (status.type === "valid") {
           var score = status.effectiveScore;
           if (config.isMinBest) {
             if (score > 0) {
@@ -508,7 +510,9 @@ var ArchiveEvaluator = {
             rssPoints = -200;
           } else if (status.type === "dq") {
             rssPoints = -300;
-          } else if (status.type === "valid" || status.type === "zero_catch") {
+          } else if (status.type === "zero_catch") {
+            rssPoints = 0;
+          } else if (status.type === "valid") {
             var score = status.effectiveScore;
             
             if (config.isMinBest) {
@@ -600,10 +604,22 @@ function parseStatus(rawVal, disciplineName) {
   var lowerDisc = (disciplineName || "").toLowerCase();
   var isFastCatch = lowerDisc.includes("fast") || lowerDisc === "fc" || lowerDisc.includes("fast-catch");
 
-  var catchMatch = clean.match(/(\d+)\s*c/);
-  var catches = catchMatch ? parseInt(catchMatch[1], 10) : 0;
+  // Erweiterte Erkennung für verschiedenste Catch-/Fänge-Schreibweisen (z.B. 4c, 4 c, 4f, 4 f, 4 catches, 4catches, 4 fänge, 4fänge, 4...)
+  var catchMatch = clean.match(/^(\d+)\s*(?:c|f|catches|fänge)?\.*/);
+  var catches = 0;
+  var hasExplicitCatchKeyword = /c|f|catches|fänge/.test(clean);
 
-  var parts = clean.split(/[\s()]+/);
+  if (catchMatch) {
+    var parsedNum = parseInt(catchMatch[1], 10);
+    // Wenn ein explizites Schlüsselwort oder eine realistische Fangzahl (0-5 bei Fast Catch) vorliegt
+    if (hasExplicitCatchKeyword || parsedNum <= 5) {
+      catches = parsedNum;
+    }
+  }
+
+  // Entfernt Fang-Marker für die anschließende Zeitsuche
+  var cleanWithoutCatches = clean.replace(/(\d+)\s*(?:c|f|catches|fänge)?\.*/g, "").trim();
+  var parts = cleanWithoutCatches.split(/[\s()]+/);
   var val = 0;
   for (var i = 0; i < parts.length; i++) {
     var p = parseFloat(parts[i]);
@@ -616,7 +632,7 @@ function parseStatus(rawVal, disciplineName) {
   var isZeroCatchText = (clean === "0" || clean === "0c" || clean === "0 c" || clean === "0f" || clean === "0 f" || (catches === 0 && val === 0));
 
   if (isFastCatch && isZeroCatchText) {
-    return { type: "zero_catch", val: 0, catches: 0, effectiveScore: 999999 };
+    return { type: "zero_catch", val: 0, catches: 0, effectiveScore: 0 };
   }
 
   var effectiveScore = val;
